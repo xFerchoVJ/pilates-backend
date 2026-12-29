@@ -52,4 +52,10 @@ else
     cron: "0 2 * * *", # Ejecutar diariamente a las 2 AM
     class: "DeactivePastClassPackagesJob"
   )
+
+  Sidekiq::Cron::Job.create(
+    name: "Cleanup Idempotency Requests",
+    cron: "0 3 * * *", # Ejecutar diariamente a las 3 AM
+    class: "CleanupIdempotencyRequestsJob"
+  )
 end

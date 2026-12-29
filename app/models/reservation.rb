@@ -15,6 +15,7 @@ class Reservation < ApplicationRecord
   after_create :mark_is_new_to_user
   after_create_commit :send_confirmation_email
   after_destroy :mark_space_as_available
+  after_destroy_commit :notify_waitlist
 
   scope :by_user, ->(user_id) { where(user_id: user_id) }
   scope :by_class_session, ->(class_session_id) { where(class_session_id: class_session_id) }
@@ -57,9 +58,23 @@ class Reservation < ApplicationRecord
     UserMailer.reservation_confirmation(self).deliver_later
   end
 
+  # Cuando la clase completa se está eliminando, sus espacios también se borran:
+  # no tiene sentido liberarlos ni avisar a la lista de espera.
+  def destroyed_with_class_session?
+    destroyed_by_association&.active_record == ClassSession
+  end
+
   def mark_space_as_available
+    return if destroyed_with_class_session?
     return if class_space.nil?
     class_space.update!(status: :available)
+  end
+
+  # Corre después del commit para no mandar pushes si la transacción se revierte.
+  def notify_waitlist
+    return if destroyed_with_class_session?
+    return if class_session.nil? || class_session.start_time <= Time.current
+
     notifications = ClassWaitlistNotification
                       .where(class_session_id: class_session_id, notified_at: nil)
     notifications.find_each do |entry|
@@ -73,6 +88,10 @@ class Reservation < ApplicationRecord
       ).call
 
       entry.update!(notified_at: Time.current)
+    rescue StandardError => e
+      # La reserva ya se canceló: un fallo de Expo no debe devolverle error al
+      # usuario ni impedir que se avise al resto de la lista.
+      Rails.logger.error "Error notifying waitlist entry #{entry.id}: #{e.message}"
     end
   end
 

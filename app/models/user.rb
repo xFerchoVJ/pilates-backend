@@ -12,6 +12,7 @@ class User < ApplicationRecord
   has_many :admin_class_credit_adjustments, class_name: "ClassCreditAdjustment", foreign_key: :admin_user_id, dependent: :nullify
   has_many :class_waitlist_notifications, dependent: :destroy
   has_many :coupon_usages, dependent: :destroy
+  has_many :class_attendances, dependent: :delete_all
 
   enum role: { user: 0, instructor: 1, admin: 2 }
 

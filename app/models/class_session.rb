@@ -1,5 +1,9 @@
 class ClassSession < ApplicationRecord
   belongs_to :instructor, class_name: "User"
+  # Debe declararse antes de :reservations: los dependents corren en orden y así
+  # la lista de espera ya no existe cuando se destruyen las reservas (evita pushes
+  # de "lugar liberado" y el error de FK que bloqueaba el hard delete).
+  has_many :class_waitlist_notifications, dependent: :delete_all
   has_many :reservations, dependent: :destroy
   has_many :class_spaces, dependent: :destroy
   belongs_to :lounge

@@ -24,6 +24,16 @@ class CleanupPastClassSessionsJob
       Rails.logger.error "Error soft deleting session #{session.id}: #{e.message}"
     end
 
+    # Caso 1.5: Guardar el historial de asistencias de clases ya finalizadas.
+    # Es idempotente, así que queda registrado poco después de que termina la clase
+    # (y no recién al borrarla), y se reintenta si alguna corrida falla.
+    recorded_count = 0
+    ClassSession.active.past.joins(:reservations).distinct.find_each do |session|
+      recorded_count += ClassAttendance.record_for!(session)
+    rescue StandardError => e
+      Rails.logger.error "Error recording attendances for session #{session.id}: #{e.message}"
+    end
+
     # Caso 2: Limpieza definitiva (Hard Delete) - Retención de 8 días
 
     # a) Clases eliminadas manualmente hace más de 8 días
@@ -43,13 +53,16 @@ class CleanupPastClassSessionsJob
     finished_old_sessions = ClassSession.active.where("end_time < ?", 8.days.ago)
 
     finished_old_sessions.find_each do |session|
-      session.destroy
+      # Nunca borrar una clase sin antes asegurar su historial. Si esto falla,
+      # el rescue evita el destroy y se reintenta en la siguiente corrida.
+      ClassAttendance.record_for!(session)
+      session.destroy!
       deleted_count += 1
       Rails.logger.info "Hard deleted session #{session.id} (#{session.name}) - end_time #{session.end_time} > 8 days ago"
     rescue StandardError => e
       Rails.logger.error "Error hard deleting finish session #{session.id}: #{e.message}"
     end
 
-    Rails.logger.info "Cleanup Job Done. Soft deleted: #{soft_deleted_count}, Hard deleted: #{deleted_count}"
+    Rails.logger.info "Cleanup Job Done. Soft deleted: #{soft_deleted_count}, Attendances recorded: #{recorded_count}, Hard deleted: #{deleted_count}"
   end
 end

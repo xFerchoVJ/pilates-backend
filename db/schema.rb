@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_06_25_214000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_08_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -48,6 +48,24 @@ ActiveRecord::Schema[7.2].define(version: 2026_06_25_214000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["jti"], name: "index_blacklisted_tokens_on_jti", unique: true
+  end
+
+  create_table "class_attendances", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "class_session_id", null: false
+    t.string "class_name", null: false
+    t.datetime "start_time", null: false
+    t.datetime "end_time", null: false
+    t.bigint "instructor_id"
+    t.string "instructor_name"
+    t.bigint "lounge_id"
+    t.string "lounge_name"
+    t.string "space_label"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["start_time"], name: "index_class_attendances_on_start_time"
+    t.index ["user_id", "class_session_id"], name: "idx_class_attendances_user_session", unique: true
+    t.index ["user_id", "start_time"], name: "index_class_attendances_on_user_id_and_start_time"
   end
 
   create_table "class_credit_adjustments", force: :cascade do |t|
@@ -91,6 +109,43 @@ ActiveRecord::Schema[7.2].define(version: 2026_06_25_214000) do
     t.integer "daily_limit"
   end
 
+  create_table "class_session_template_items", force: :cascade do |t|
+    t.bigint "class_session_template_id", null: false
+    t.integer "day_of_week", null: false
+    t.time "start_time", null: false
+    t.time "end_time", null: false
+    t.string "name", null: false
+    t.text "description"
+    t.bigint "instructor_id", null: false
+    t.bigint "lounge_id", null: false
+    t.integer "price", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["class_session_template_id", "day_of_week", "start_time"], name: "idx_template_items_day_start"
+    t.index ["class_session_template_id"], name: "idx_on_class_session_template_id_897f593401"
+    t.index ["instructor_id"], name: "index_class_session_template_items_on_instructor_id"
+    t.index ["lounge_id"], name: "index_class_session_template_items_on_lounge_id"
+    t.check_constraint "day_of_week >= 0 AND day_of_week <= 6", name: "chk_class_session_template_items_day"
+  end
+
+  create_table "class_session_template_publications", force: :cascade do |t|
+    t.bigint "class_session_template_id", null: false
+    t.date "week_start", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["class_session_template_id", "week_start"], name: "idx_template_publications_template_week", unique: true
+    t.index ["class_session_template_id"], name: "idx_on_class_session_template_id_becc0054f3"
+  end
+
+  create_table "class_session_templates", force: :cascade do |t|
+    t.string "name", null: false
+    t.text "description"
+    t.string "status", default: "active", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.check_constraint "status::text = ANY (ARRAY['active'::character varying, 'archived'::character varying]::text[])", name: "chk_class_session_templates_status"
+  end
+
   create_table "class_sessions", force: :cascade do |t|
     t.string "name", null: false
     t.text "description"
@@ -102,6 +157,8 @@ ActiveRecord::Schema[7.2].define(version: 2026_06_25_214000) do
     t.bigint "lounge_id"
     t.integer "price"
     t.datetime "deleted_at"
+    t.bigint "class_session_template_publication_id"
+    t.index ["class_session_template_publication_id"], name: "index_class_sessions_on_class_session_template_publication_id"
     t.index ["deleted_at"], name: "index_class_sessions_on_deleted_at"
     t.index ["instructor_id"], name: "index_class_sessions_on_instructor_id"
     t.index ["lounge_id"], name: "index_class_sessions_on_lounge_id"
@@ -165,6 +222,22 @@ ActiveRecord::Schema[7.2].define(version: 2026_06_25_214000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["user_id"], name: "index_devices_on_user_id"
+  end
+
+  create_table "idempotency_requests", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "key", null: false
+    t.string "endpoint", null: false
+    t.string "request_fingerprint", null: false
+    t.string "status", default: "processing", null: false
+    t.jsonb "response_body"
+    t.integer "response_status"
+    t.datetime "expires_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["expires_at"], name: "index_idempotency_requests_on_expires_at"
+    t.index ["key"], name: "idx_idempotency_requests_unique_key", unique: true
+    t.index ["user_id"], name: "index_idempotency_requests_on_user_id"
   end
 
   create_table "injuries", force: :cascade do |t|
@@ -272,10 +345,16 @@ ActiveRecord::Schema[7.2].define(version: 2026_06_25_214000) do
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "class_attendances", "users"
   add_foreign_key "class_credit_adjustments", "users"
   add_foreign_key "class_credit_adjustments", "users", column: "admin_user_id"
   add_foreign_key "class_credits", "reservations"
   add_foreign_key "class_credits", "users"
+  add_foreign_key "class_session_template_items", "class_session_templates"
+  add_foreign_key "class_session_template_items", "lounges"
+  add_foreign_key "class_session_template_items", "users", column: "instructor_id"
+  add_foreign_key "class_session_template_publications", "class_session_templates"
+  add_foreign_key "class_sessions", "class_session_template_publications"
   add_foreign_key "class_sessions", "lounges"
   add_foreign_key "class_sessions", "users", column: "instructor_id"
   add_foreign_key "class_spaces", "class_sessions"
@@ -285,6 +364,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_06_25_214000) do
   add_foreign_key "coupon_usages", "transactions"
   add_foreign_key "coupon_usages", "users"
   add_foreign_key "devices", "users"
+  add_foreign_key "idempotency_requests", "users"
   add_foreign_key "injuries", "users"
   add_foreign_key "lounges", "lounge_designs"
   add_foreign_key "refresh_token_users", "users"
