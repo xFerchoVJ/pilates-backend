@@ -8,8 +8,8 @@ class ClassPackages::PurchaseWithPaymentService
     return failure("El paquete de clase es requerido") if @class_package_id.blank?
     return failure("El usuario es requerido") if @user.blank?
 
-    @class_package = ClassPackage.find_by(id: @class_package_id)
-    failure("El paquete de clase no fue encontrado") unless @class_package
+    @class_package = ClassPackage.active.find_by(id: @class_package_id)
+    return failure("El paquete de clase no fue encontrado") unless @class_package
     service = Payments::PaymentIntentService.new(
       user: @user,
       amount: (@class_package.price * 100).to_i,

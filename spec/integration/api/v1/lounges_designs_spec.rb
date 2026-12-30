@@ -8,7 +8,7 @@ RSpec.describe 'Api::V1::LoungesDesigns', type: :request do
       security [ bearerAuth: [] ]
 
       response(200, 'successful') do
-        let!(:lounges_designs) { create_list(:lounges_design, 3) }
+        let!(:lounges_designs) { create_list(:lounge_design, 3) }
 
         after do |example|
           example.metadata[:response][:content] = {
@@ -58,7 +58,7 @@ RSpec.describe 'Api::V1::LoungesDesigns', type: :request do
       }
 
       response(201, 'created') do
-        let(:lounge_design) { build(:lounges_design) }
+        let(:lounge_design) { { lounge_design: attributes_for(:lounge_design) } }
 
         after do |example|
           example.metadata[:response][:content] = {
@@ -80,7 +80,7 @@ RSpec.describe 'Api::V1::LoungesDesigns', type: :request do
       security [ bearerAuth: [] ]
       parameter name: :id, in: :path, type: :string, description: 'lounge_design id'
       response(200, 'successful') do
-        let!(:lounge_design) { create(:lounges_design) }
+        let!(:lounge_design) { create(:lounge_design) }
         let(:id) { lounge_design.id }
 
         after do |example|
@@ -121,9 +121,8 @@ RSpec.describe 'Api::V1::LoungesDesigns', type: :request do
       }
 
       response(200, 'successful') do
-        let!(:lounge_design) { create(:lounges_design) }
-        let(:id) { lounge_design.id }
-        let(:lounge_design) { { name: 'Updated Name', description: 'Updated Description', layout_json: { spaces: [ { label: 'Updated Label', x: 1, y: 1 } ] } } }
+        let(:id) { create(:lounge_design).id }
+        let(:lounge_design) { { lounge_design: { name: 'Updated Name', description: 'Updated Description', layout_json: { spaces: [ { label: 'Updated Label', x: 1, y: 1 } ] } } } }
 
         after do |example|
           example.metadata[:response][:content] = {
@@ -143,16 +142,8 @@ RSpec.describe 'Api::V1::LoungesDesigns', type: :request do
       security [ bearerAuth: [] ]
       parameter name: :id, in: :path, type: :string, description: 'lounge_design id'
       response(204, 'no content') do
-        let!(:lounge_design) { create(:lounges_design) }
+        let!(:lounge_design) { create(:lounge_design) }
         let(:id) { lounge_design.id }
-
-        after do |example|
-          example.metadata[:response][:content] = {
-            'application/json' => {
-              example: JSON.parse(response.body, symbolize_names: true)
-            }
-          }
-        end
 
         run_test!
       end

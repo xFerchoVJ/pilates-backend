@@ -54,4 +54,3 @@ RSpec.describe 'Api::V1::UserClassPackages', type: :request do
     end
   end
 end
-

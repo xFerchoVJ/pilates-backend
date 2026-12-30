@@ -16,8 +16,10 @@ class Api::V1::ClassSessionSerializer < ActiveModel::Serializer
     object.spots_left
   end
 
+  # Instructoras y administradoras ven a todas. Una alumna solo se ve a sí misma: el resto
+  # son datos personales y de salud. El total va en users_count_for_class.
   def users_for_class
-    object.reservations.includes(:user, :class_space).map do |reservation|
+    visible_reservations.map do |reservation|
       {
         id: reservation.user.id,
         name: reservation.user.name,
@@ -35,6 +37,15 @@ class Api::V1::ClassSessionSerializer < ActiveModel::Serializer
   end
 
   def users_count_for_class
-    object.reservations.count
+    object.active_reservations.size
+  end
+
+  private
+
+  def visible_reservations
+    reservations = object.active_reservations
+    return reservations if scope&.admin? || scope&.instructor?
+
+    reservations.select { |reservation| scope && reservation.user_id == scope.id }
   end
 end

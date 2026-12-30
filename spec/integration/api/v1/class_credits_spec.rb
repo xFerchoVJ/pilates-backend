@@ -43,7 +43,7 @@ RSpec.describe 'Api::V1::ClassCredits', type: :request do
       }
 
       response(200, 'successful') do
-        let(:class_credit) { create(:class_credit) }
+        let(:class_credit) { { class_credit: { user_id: create(:user).id, status: 'unused' } } }
 
         after do |example|
           example.metadata[:response][:content] = {

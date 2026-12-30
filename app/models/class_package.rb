@@ -1,5 +1,7 @@
 class ClassPackage < ApplicationRecord
-  has_many :user_class_packages, dependent: :destroy
+  include Archivable
+
+  has_many :user_class_packages, dependent: :restrict_with_exception
 
   validates :name, :class_count, :price, :currency, presence: true
   validates :price, numericality: { greater_than: 0 }
@@ -9,7 +11,7 @@ class ClassPackage < ApplicationRecord
 
   validate :unlimited_must_have_expiration
 
-  scope :active, -> { where(status: true) }
+  scope :active, -> { not_archived.where(status: true) }
   scope :inactive, -> { where(status: false) }
   scope :search_text, ->(term) {
     t = "%#{term}%"

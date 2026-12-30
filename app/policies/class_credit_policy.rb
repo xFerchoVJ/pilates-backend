@@ -10,4 +10,10 @@ class ClassCreditPolicy < ApplicationPolicy
   def create?
     user&.admin?
   end
+
+  class Scope < ApplicationPolicy::Scope
+    def resolve
+      user&.admin? ? scope.all : scope.where(user_id: user&.id)
+    end
+  end
 end

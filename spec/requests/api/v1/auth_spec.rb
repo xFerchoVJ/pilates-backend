@@ -13,29 +13,30 @@ RSpec.describe 'api/v1/auth', type: :request do
       parameter name: :user, in: :body, required: true, schema: {
         type: :object,
         properties: {
-          email: { type: :string, format: :email },
-          password: { type: :string, minLength: 6 },
-          name: { type: :string },
-          last_name: { type: :string },
-          phone: { type: :string },
-          role: { type: :string, enum: %w[user instructor admin] },
-          gender: { type: :string, enum: %w[hombre mujer otro] },
-          birthdate: { type: :string, format: :date }
+          user: {
+            type: :object,
+            properties: {
+              email: { type: :string, format: :email },
+              password: { type: :string, minLength: 6 },
+              name: { type: :string },
+              last_name: { type: :string },
+              phone: { type: :string },
+              gender: { type: :string, enum: %w[hombre mujer otro] },
+              birthdate: { type: :string, format: :date }
+            },
+            required: %i[email password name last_name phone]
+          }
         },
-        required: %i[email password name last_name phone role gender birthdate]
+        required: %i[user]
       }
 
       response(201, 'created') do
         let(:user) do
           {
-            email: 'new_user@example.com',
-            password: 'secret12',
-            name: 'New',
-            last_name: 'User',
-            phone: '5551234567',
-            role: 'user',
-            gender: 'hombre',
-            birthdate: '1990-01-01'
+            user: {
+              email: 'new_user@example.com', password: 'secret12', name: 'New', last_name: 'User',
+              phone: '5551234567', gender: 'hombre', birthdate: '1990-01-01'
+            }
           }
         end
 

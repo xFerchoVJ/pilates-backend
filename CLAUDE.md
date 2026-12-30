@@ -71,14 +71,23 @@ Each resource has a corresponding filter service (e.g., `ClassSessionsFilter`). 
 1. Client requests payment intent → `PaymentIntentService` creates Stripe `PaymentIntent`
 2. Client captures payment on frontend using `client_secret`
 3. Stripe webhook hits `POST /api/v1/stripe_webhooks`
-4. `StripeWebhooksController` handles `payment_intent.succeeded` → creates reservation or activates package, applies coupon, sends confirmation
+4. `StripeWebhooksController` hands `payment_intent.succeeded` / `charge.succeeded` to `Payments::FulfillPaymentService`, which marks the transaction as paid and delivers (reservation, package, coupon) in a single DB transaction. Errors propagate so Stripe retries; repeated events deliver only once
+5. If the paid spot is no longer available, the user gets a `ClassCredit` and an email instead
 
 ### Background Jobs (Sidekiq)
 Scheduled via `sidekiq-cron` (`config/sidekiq.yml`):
 - `CleanupExpiredTokensJob` — daily at 2 AM
-- `CleanupPastClassSessionsJob` — every 15 minutes (deletes started/empty sessions)
+- `CleanupPastClassSessionsJob` — every 15 minutes (closes sessions with no active reservations that start within the hour, records attendances; never deletes)
 - `DeactivePastClassPackagesJob` — daily at 2 AM
 - `NotificateClassSessionJob` — enqueued on reservation creation
+
+### History Is Never Deleted
+Sessions, reservations, credits, purchases and attendances change state instead of being destroyed:
+- `Reservation` — cancelled with `cancel!` (`status: false`, `cancelled_at`, `cancelled_by`). Use the `active` scope to count or list. Cancel through `Reservations::CancelService`, which refunds based on `paid_with`.
+- `ClassPackage`, `Lounge`, `LoungeDesign` — `archive!` (`archived_at`); list with `not_archived`.
+- `User` — `Users::AnonymizeService` removes personal data and sets `deleted_at`.
+
+When touching balances or spots, lock in this order to avoid deadlocks: user → class session → space/package/credit.
 
 ### Soft Deletes
 `ClassSession` uses a `deleted_at` column for soft deletion. Use the `active` scope to exclude deleted records; `deleted` scope to query only deleted ones.
@@ -86,7 +95,7 @@ Scheduled via `sidekiq-cron` (`config/sidekiq.yml`):
 ### Key Models
 - **User** — roles: `user`, `instructor`, `admin`. Supports Google OAuth (`provider`, `uid`). Has push notification devices, injuries, packages, reservations.
 - **ClassSession** — belongs to instructor (User) and lounge. Creates `ClassSpace` records from the lounge's design JSON on creation.
-- **Reservation** — books a specific `ClassSpace` in a `ClassSession`. Validates no duplicates, not full. Sends confirmation email.
+- **Reservation** — books a specific `ClassSpace` in a `ClassSession`. Validates no duplicates, not full. `paid_with` (`package`, `credit`, `payment`, `manual`) and `user_class_package` record how it was paid; `paid_with` is null on older reservations. Sends confirmation email.
 - **UserClassPackage** — junction between User and ClassPackage tracking `remaining_classes`, status, expiration.
 - **Transaction** — polymorphic reference to paid item; Stripe `payment_intent_id`; statuses: `pending`, `succeeded`, `failed`.
 - **Coupon** — percentage or fixed discount, global or per-user limits, optional new-user-only targeting.
@@ -102,6 +111,10 @@ See `.example.env` for the full list. Required variables:
 - `BREVO_USERNAME`, `BREVO_SMTP_KEY` (transactional email via Brevo SMTP)
 - `RAILS_MASTER_KEY`
 - `IS_LOCAL` — set to `true` for local dev (affects Stripe webhook handling)
+
+## Production Migrations
+
+`bin/docker-entrypoint` migrates on boot only locally. With `IS_LOCAL=false` it refuses to start while migrations are pending. Confirm the backup, then run `bundle exec rails db:migrate` as the Railway pre-deploy command (or set `RUN_MIGRATIONS_ON_BOOT=true`).
 
 ## Infrastructure
 

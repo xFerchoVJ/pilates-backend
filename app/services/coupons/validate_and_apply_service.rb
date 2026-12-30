@@ -24,7 +24,7 @@ class Coupons::ValidateAndApplyService
       return failure("El cupón no es válido para este usuario")
     end
 
-    if coupon.usage_limit.present? && coupon.times_used >= coupon.usage_limit
+    if coupon.usage_limit.present? && coupon.times_used.to_i >= coupon.usage_limit
       return failure("El cupón ha alcanzado su límite de uso")
     end
 

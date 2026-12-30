@@ -48,4 +48,3 @@ RSpec.describe 'Api::V1::Transactions', type: :request do
     end
   end
 end
-

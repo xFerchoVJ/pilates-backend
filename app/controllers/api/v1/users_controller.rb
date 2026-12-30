@@ -6,7 +6,7 @@ class Api::V1::UsersController < ApplicationController
 
   # GET /api/v1/users
   def index
-    @users = User.all.order(:created_at)
+    @users = User.not_deleted.includes(User::DETAIL_PRELOADS).order(:created_at)
 
     # Apply filters via service
     @users = ::Filters::UsersFilter.call(@users, filter_params)
@@ -57,7 +57,8 @@ class Api::V1::UsersController < ApplicationController
   # DELETE /api/v1/users/:id
   def destroy
     authorize @user
-    if @user.destroy
+    result = Users::AnonymizeService.new(user: @user, requested_by: @current_user).call
+    if result[:success]
       render json: {
         success: true,
         message: "Usuario eliminado exitosamente"
@@ -65,8 +66,7 @@ class Api::V1::UsersController < ApplicationController
     else
       render json: {
         success: false,
-        message: "Error al eliminar el usuario",
-        errors: @user.errors, status: :unprocessable_entity
+        message: result[:message]
       }, status: :unprocessable_entity
     end
   end

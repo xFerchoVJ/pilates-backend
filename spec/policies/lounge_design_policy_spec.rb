@@ -1,27 +1,12 @@
-require 'rails_helper'
+require "rails_helper"
 
-RSpec.describe LoungeDesignPolicy, type: :policy do
-  let(:user) { User.new }
-
-  subject { described_class }
-
-  permissions ".scope" do
-    pending "add some examples to (or delete) #{__FILE__}"
-  end
-
-  permissions :show? do
-    pending "add some examples to (or delete) #{__FILE__}"
-  end
-
-  permissions :create? do
-    pending "add some examples to (or delete) #{__FILE__}"
-  end
-
-  permissions :update? do
-    pending "add some examples to (or delete) #{__FILE__}"
-  end
-
-  permissions :destroy? do
-    pending "add some examples to (or delete) #{__FILE__}"
+RSpec.describe LoungeDesignPolicy do
+  %i[index? show? create? update? destroy?].each do |action|
+    it "#{action} es solo de administradoras" do
+      allowed = %w[admin instructor user].select do |role|
+        described_class.new(build(:user, role: role), LoungeDesign.new).public_send(action)
+      end
+      expect(allowed).to eq([ "admin" ])
+    end
   end
 end

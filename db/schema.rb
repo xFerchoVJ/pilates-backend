@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_08_000001) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_29_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -107,6 +107,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_08_000001) do
     t.boolean "unlimited", default: false, null: false
     t.integer "expires_in_days"
     t.integer "daily_limit"
+    t.datetime "archived_at"
   end
 
   create_table "class_session_template_items", force: :cascade do |t|
@@ -258,6 +259,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_08_000001) do
     t.jsonb "layout_json", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "archived_at"
   end
 
   create_table "lounges", force: :cascade do |t|
@@ -266,6 +268,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_08_000001) do
     t.bigint "lounge_design_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "archived_at"
     t.index ["lounge_design_id"], name: "index_lounges_on_lounge_design_id"
   end
 
@@ -289,8 +292,14 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_08_000001) do
     t.datetime "updated_at", null: false
     t.bigint "class_space_id", null: false
     t.boolean "status", default: true
+    t.string "paid_with"
+    t.bigint "user_class_package_id"
+    t.datetime "cancelled_at"
+    t.bigint "cancelled_by_id"
+    t.index ["cancelled_by_id"], name: "index_reservations_on_cancelled_by_id"
     t.index ["class_session_id"], name: "index_reservations_on_class_session_id"
     t.index ["class_space_id"], name: "index_reservations_on_class_space_id"
+    t.index ["user_class_package_id"], name: "index_reservations_on_user_class_package_id"
     t.index ["user_id"], name: "index_reservations_on_user_id"
   end
 
@@ -340,6 +349,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_08_000001) do
     t.datetime "reset_password_sent_at"
     t.string "has_injuries", default: "pending", null: false
     t.boolean "is_new", default: true
+    t.datetime "deleted_at"
     t.index ["email"], name: "index_users_on_email", unique: true
   end
 
@@ -370,7 +380,9 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_08_000001) do
   add_foreign_key "refresh_token_users", "users"
   add_foreign_key "reservations", "class_sessions"
   add_foreign_key "reservations", "class_spaces"
+  add_foreign_key "reservations", "user_class_packages"
   add_foreign_key "reservations", "users"
+  add_foreign_key "reservations", "users", column: "cancelled_by_id"
   add_foreign_key "transactions", "users"
   add_foreign_key "user_class_packages", "class_packages"
   add_foreign_key "user_class_packages", "users"

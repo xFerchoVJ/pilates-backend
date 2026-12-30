@@ -1,6 +1,5 @@
 # Registro histórico e inmutable de que un usuario asistió a una clase.
-# Se genera a partir de las reservas de clases ya finalizadas, antes de que
-# CleanupPastClassSessionsJob las elimine definitivamente.
+# CleanupPastClassSessionsJob lo genera con las reservas activas de clases ya finalizadas.
 class ClassAttendance < ApplicationRecord
   belongs_to :user
 

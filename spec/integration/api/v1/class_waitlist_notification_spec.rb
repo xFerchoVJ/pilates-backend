@@ -15,7 +15,8 @@ RSpec.describe 'Api::V1::ClassWaitlistNotifications', type: :request do
         required: %i[class_session_id]
       }
       response(201, 'created') do
-        let!(:class_waitlist_notification) { build(:class_waitlist_notification) }
+        let(:Authorization) { auth_headers(student)["Authorization"] }
+        let(:class_waitlist_notification) { { class_session_id: create(:class_session).id } }
         after do |example|
           example.metadata[:response][:content] = { 'application/json' => { example: JSON.parse(response.body, symbolize_names: true) } }
         end
@@ -30,12 +31,11 @@ RSpec.describe 'Api::V1::ClassWaitlistNotifications', type: :request do
       produces 'application/json'
       security [ bearerAuth: [] ]
       parameter name: :id, in: :path, type: :integer, description: 'class_waitlist_notification id'
+      parameter name: :class_session_id, in: :query, type: :integer, required: true
       response(204, 'no content') do
-        let!(:class_waitlist_notification) { create(:class_waitlist_notification) }
+        let(:class_waitlist_notification) { ClassWaitlistNotification.create!(user: swagger_admin, class_session: create(:class_session)) }
         let(:id) { class_waitlist_notification.id }
-        after do |example|
-          example.metadata[:response][:content] = { 'application/json' => { example: JSON.parse(response.body, symbolize_names: true) } }
-        end
+        let(:class_session_id) { class_waitlist_notification.class_session_id }
         run_test!
       end
     end

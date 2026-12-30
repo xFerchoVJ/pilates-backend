@@ -1,68 +1,55 @@
+# Cierra las clases que se quedaron vacías y guarda las asistencias de las que terminaron.
+# No borra nada: clases y reservas son historial.
 class CleanupPastClassSessionsJob
   include Sidekiq::Job
 
+  CLOSE_BEFORE = 1.hour
+  # Margen para ponerse al día si el job estuvo detenido.
+  ATTENDANCE_LOOKBACK = 30.days
+
   def perform
-    deleted_count = 0
-    soft_deleted_count = 0
-    one_hour_from_now = 1.hour.from_now
+    closed_count = close_empty_sessions
+    recorded_count = record_attendances
+    Rails.logger.info "Cleanup Job Done. Closed: #{closed_count}, Attendances recorded: #{recorded_count}"
+  end
 
-    # Caso 1: Cancelar (Soft Delete) clases sin reservaciones que inician en 1 hora o menos
-    sessions_without_reservations = ClassSession
-      .left_joins(:reservations)
-      .active
-      .where(reservations: { id: nil })
-      .where("start_time <= ?", one_hour_from_now)
-      .where("start_time > ?", Time.current)
+  private
 
-    Rails.logger.info "Found #{sessions_without_reservations.count} sessions without reservations starting within 1 hour"
+  def close_empty_sessions
+    empty_sessions = ClassSession.active
+                                 .where(start_time: Time.current..CLOSE_BEFORE.from_now)
+                                 .where.missing(:active_reservations)
 
-    sessions_without_reservations.find_each do |session|
+    count_processed(empty_sessions, "closing") { |session| close_if_still_empty(session) }
+  end
+
+  # Bloquea la clase y vuelve a contar, por si alguien reservó en ese instante.
+  def close_if_still_empty(session)
+    session.with_lock do
+      next 0 if session.deleted_at.present? || session.reservations.active.exists?
+
       session.soft_delete!
-      soft_deleted_count += 1
-      Rails.logger.info "Soft deleted session #{session.id} (#{session.name}) - no reservations, starts at #{session.start_time}"
-    rescue StandardError => e
-      Rails.logger.error "Error soft deleting session #{session.id}: #{e.message}"
+      Rails.logger.info "Closed session #{session.id} (#{session.name}) - no reservations, starts at #{session.start_time}"
+      1
     end
+  end
 
-    # Caso 1.5: Guardar el historial de asistencias de clases ya finalizadas.
-    # Es idempotente, así que queda registrado poco después de que termina la clase
-    # (y no recién al borrarla), y se reintenta si alguna corrida falla.
-    recorded_count = 0
-    ClassSession.active.past.joins(:reservations).distinct.find_each do |session|
-      recorded_count += ClassAttendance.record_for!(session)
+  # Es idempotente: si una corrida falla, la siguiente completa lo que falte.
+  def record_attendances
+    finished_sessions = ClassSession.active.past
+                                    .where(end_time: ATTENDANCE_LOOKBACK.ago..)
+                                    .where(id: Reservation.active.select(:class_session_id))
+
+    count_processed(finished_sessions, "recording attendances for") { |session| ClassAttendance.record_for!(session) }
+  end
+
+  def count_processed(sessions, action)
+    total = 0
+    sessions.find_each do |session|
+      total += yield(session)
     rescue StandardError => e
-      Rails.logger.error "Error recording attendances for session #{session.id}: #{e.message}"
+      Rails.logger.error "Error #{action} session #{session.id}: #{e.message}"
     end
-
-    # Caso 2: Limpieza definitiva (Hard Delete) - Retención de 8 días
-
-    # a) Clases eliminadas manualmente hace más de 8 días
-    deleted_old_sessions = ClassSession.deleted.where("deleted_at < ?", 8.days.ago)
-
-    deleted_old_sessions.find_each do |session|
-      session.destroy
-      deleted_count += 1
-      Rails.logger.info "Hard deleted session #{session.id} (#{session.name}) - deleted_at #{session.deleted_at} > 8 days ago"
-    rescue StandardError => e
-      Rails.logger.error "Error hard deleting session #{session.id}: #{e.message}"
-    end
-
-    # b) Clases finalizadas hace más de 8 días (y que no han sido eliminadas manualmente, o si lo fueron, caen en el caso anterior si deleted_at es viejo)
-    # Para evitar doble borrado, buscamos active (o podríamos borrar todas, destroy es idempotente si ya no existe, pero find_each fallaría si se borra en medio)
-    # Mejor borrar las active que terminaron hace tiempo.
-    finished_old_sessions = ClassSession.active.where("end_time < ?", 8.days.ago)
-
-    finished_old_sessions.find_each do |session|
-      # Nunca borrar una clase sin antes asegurar su historial. Si esto falla,
-      # el rescue evita el destroy y se reintenta en la siguiente corrida.
-      ClassAttendance.record_for!(session)
-      session.destroy!
-      deleted_count += 1
-      Rails.logger.info "Hard deleted session #{session.id} (#{session.name}) - end_time #{session.end_time} > 8 days ago"
-    rescue StandardError => e
-      Rails.logger.error "Error hard deleting finish session #{session.id}: #{e.message}"
-    end
-
-    Rails.logger.info "Cleanup Job Done. Soft deleted: #{soft_deleted_count}, Attendances recorded: #{recorded_count}, Hard deleted: #{deleted_count}"
+    total
   end
 end

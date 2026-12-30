@@ -3,7 +3,7 @@ FactoryBot.define do
     user { create(:user) }
     amount { Faker::Commerce.price(range: 100.0..1000.0) }
     currency { "MXN" }
-    transaction_type { %w[class_payment package_purchase subscription payment_refund].sample }
+    transaction_type { %w[class_payment package_purchase].sample }
     reference { create(:class_session) }
     reference_type { "ClassSession" }
     payment_intent_id { Faker::Internet.uuid }

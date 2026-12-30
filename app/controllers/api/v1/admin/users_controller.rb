@@ -51,7 +51,7 @@ class Api::V1::Admin::UsersController < ApplicationController
     return Time.zone.today.month if params[:month].blank?
 
     month = Integer(params[:month], exception: false)
-    return month if month&.between?(1, 12)
+    month if month&.between?(1, 12)
   end
 
   def birthday_payload(user)

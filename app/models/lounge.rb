@@ -1,6 +1,9 @@
 class Lounge < ApplicationRecord
+  include Archivable
+
   belongs_to :lounge_design
-  has_many :class_sessions, dependent: :destroy
+  has_many :class_sessions, dependent: :restrict_with_exception
+  has_many :recent_class_sessions, -> { recent_or_upcoming }, class_name: "ClassSession", inverse_of: :lounge
 
   validates :name, presence: true
   validates :description, presence: true

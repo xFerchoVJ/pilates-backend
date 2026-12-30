@@ -1,30 +1,17 @@
 require "rails_helper"
 
-RSpec.describe ClassWaitlistNotificationsController, type: :routing do
-  describe "routing" do
-    it "routes to #index" do
-      expect(get: "/class_waitlist_notifications").to route_to("class_waitlist_notifications#index")
-    end
+RSpec.describe "/api/v1/class_waitlist_notifications", type: :routing do
+  it "routes to #create" do
+    expect(post: "/api/v1/class_waitlist_notifications").to route_to("api/v1/class_waitlist_notifications#create")
+  end
 
-    it "routes to #show" do
-      expect(get: "/class_waitlist_notifications/1").to route_to("class_waitlist_notifications#show", id: "1")
-    end
+  it "routes to #destroy" do
+    expect(delete: "/api/v1/class_waitlist_notifications/1").to route_to("api/v1/class_waitlist_notifications#destroy", id: "1")
+  end
 
-
-    it "routes to #create" do
-      expect(post: "/class_waitlist_notifications").to route_to("class_waitlist_notifications#create")
-    end
-
-    it "routes to #update via PUT" do
-      expect(put: "/class_waitlist_notifications/1").to route_to("class_waitlist_notifications#update", id: "1")
-    end
-
-    it "routes to #update via PATCH" do
-      expect(patch: "/class_waitlist_notifications/1").to route_to("class_waitlist_notifications#update", id: "1")
-    end
-
-    it "routes to #destroy" do
-      expect(delete: "/class_waitlist_notifications/1").to route_to("class_waitlist_notifications#destroy", id: "1")
-    end
+  it "no expone otras acciones" do
+    expect(get: "/api/v1/class_waitlist_notifications").not_to be_routable
+    expect(get: "/api/v1/class_waitlist_notifications/1").not_to be_routable
+    expect(patch: "/api/v1/class_waitlist_notifications/1").not_to be_routable
   end
 end

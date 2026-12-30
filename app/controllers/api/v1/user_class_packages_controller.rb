@@ -1,7 +1,7 @@
 class Api::V1::UserClassPackagesController < ApplicationController
   include Filterable
-  before_action :set_user_class_package, only: %i[ show ]
   before_action :authenticate_user!
+  before_action :set_user_class_package, only: %i[ show ]
 
   # GET /api/v1/user_class_packages
   def index
@@ -29,6 +29,7 @@ class Api::V1::UserClassPackagesController < ApplicationController
 
   # GET /api/v1/user_class_packages/1
   def show
+    authorize @user_class_package
     render json: @user_class_package, serializer: Api::V1::UserClassPackageSerializer
   end
 

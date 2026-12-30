@@ -13,21 +13,8 @@ class Reservations::CreateWithPaymentService
   def call
     return validate_required_params unless valid_required_params?
 
-    @class_session = find_class_session
-    return failure("La clase no fue encontrada") unless @class_session
-    return failure("La clase no tiene espacios") if @class_session.class_spaces.empty?
-    return failure("La clase no tiene espacios disponibles") if @class_session.full?
-
-    @class_space = find_class_space(@class_session)
-    return failure("El espacio de clase no fue encontrado") unless @class_space
-    return failure("El espacio de clase no está disponible") unless @class_space.available?
-
-    return failure("Ya tienes una reserva para esta clase") if @user.reservations.by_class_session(@class_session_id).active.exists?
-
-    return reserve_with_credit if available_credit?
-
-    return reserve_with_package if available_package?
-    return failure("Has alcanzado el límite diario de clases de tu membresía") if unlimited_daily_limit_exceeded?
+    result = reserve_with_balance
+    return result if result
 
     apply_coupon_result = apply_coupon_if_any
     return apply_coupon_result unless apply_coupon_result[:success]
@@ -47,45 +34,60 @@ class Reservations::CreateWithPaymentService
     @class_session_id.present? && @user.present? && @class_space_id.present?
   end
 
-  def find_class_session
-    ClassSession.find_by(id: @class_session_id)
+  # Revisa la clase y cobra con crédito o paquete en una sola transacción, con la alumna
+  # y la clase bloqueadas: dos solicitudes a la vez no gastan el mismo crédito ni toman
+  # el mismo lugar. Regresa nil si no tiene saldo y hay que cobrar con tarjeta.
+  def reserve_with_balance
+    result = nil
+    ActiveRecord::Base.transaction do
+      @user.lock!
+      @class_session = ClassSession.active.lock.find_by(id: @class_session_id)
+      result = unavailable_reason || pay_with_balance
+      raise ActiveRecord::Rollback if result && !result[:success]
+    end
+    result
+  rescue ActiveRecord::RecordInvalid => e
+    Rails.logger.error "Error de validación al reservar: #{e.message}"
+    failure("Error de validación: #{e.record.errors.full_messages.join(', ')}")
+  rescue => e
+    Rails.logger.error "Error al crear la reserva: #{e.message}"
+    failure("Error al crear la reserva")
   end
 
-  def find_class_space(class_session)
-    class_session.class_spaces.find { |space| space.id == @class_space_id }
+  def unavailable_reason
+    return failure("La clase no fue encontrada") unless @class_session
+    return failure("La clase ya empezó") if @class_session.start_time <= Time.current
+    return failure("La clase no tiene espacios") if @class_session.class_spaces.empty?
+    return failure("La clase no tiene espacios disponibles") if @class_session.full?
+
+    @class_space = @class_session.class_spaces.find_by(id: @class_space_id)
+    return failure("El espacio de clase no fue encontrado") unless @class_space
+    return failure("El espacio de clase no está disponible") unless @class_space.available?
+
+    failure("Ya tienes una reserva para esta clase") if @user.reservations.by_class_session(@class_session_id).active.exists?
+  end
+
+  def pay_with_balance
+    return reserve_with_credit if available_credit?
+    return reserve_with_package if available_package?
+
+    failure("Has alcanzado el límite diario de clases de tu membresía") if unlimited_daily_limit_exceeded?
   end
 
   def available_credit?
-    @credit ||= @user.class_credits
-                      .unused
-                      .not_expired
-                      .order(Arel.sql("expires_at ASC NULLS LAST"), :created_at)
-                      .first
+    @credit = @user.class_credits
+                   .unused
+                   .not_expired
+                   .order(Arel.sql("expires_at ASC NULLS LAST"), :created_at)
+                   .lock
+                   .first
   end
 
   def reserve_with_credit
-    result = nil
-    ActiveRecord::Base.transaction do
-      reservation = create_reservation!
-      unless reservation
-        result = failure("Error al crear reserva con crédito")
-        raise ActiveRecord::Rollback
-      end
-
-      @credit.update!(status: "used", used_at: Time.current,reservation: reservation)
-      create_transaction!(
-        type: Transaction.transaction_types[:class_credit_used],
-        reference: @credit
-      )
-      result = success(client_secret: nil)
-    end
-    result || failure("Error al crear reserva con crédito")
-  rescue ActiveRecord::RecordInvalid => e
-    Rails.logger.error "Error de validación: #{e.message}"
-    failure("Error de validación: #{e.record.errors.full_messages.join(', ')}")
-  rescue => e
-    Rails.logger.error "Error al crear reserva con crédito: #{e.message}"
-    failure("Error al crear reserva con crédito")
+    reservation = create_reservation!(paid_with: "credit")
+    @credit.update!(status: "used", used_at: Time.current, reservation: reservation)
+    create_transaction!(type: :class_credit_used, reference: @credit, reservation: reservation)
+    success(client_secret: nil)
   end
 
   def available_package?
@@ -128,28 +130,10 @@ class Reservations::CreateWithPaymentService
   end
 
   def reserve_with_package
-    result = nil
-    ActiveRecord::Base.transaction do
-      reservation = create_reservation!
-      unless reservation
-        result = failure("Error al crear reserva con paquete")
-        raise ActiveRecord::Rollback
-      end
-
-      @package.consume_class! unless @package.class_package.unlimited?
-      create_transaction!(
-        type: Transaction.transaction_types[:class_redeemed],
-        reference: @package
-      )
-      result = success(client_secret: nil)
-    end
-    result || failure("Error al crear reserva con paquete")
-  rescue ActiveRecord::RecordInvalid => e
-    Rails.logger.error "Error de validación: #{e.message}"
-    failure("Error de validación: #{e.record.errors.full_messages.join(', ')}")
-  rescue => e
-    Rails.logger.error "Error al crear reserva con paquete: #{e.message}"
-    failure("Error al crear reserva con paquete")
+    reservation = create_reservation!(paid_with: "package", user_class_package: @package)
+    @package.consume_class!
+    create_transaction!(type: :class_redeemed, reference: @package, reservation: reservation)
+    success(client_secret: nil)
   end
 
   def create_payment_intent
@@ -177,26 +161,11 @@ class Reservations::CreateWithPaymentService
     failure("Error interno.")
   end
 
-
-  def create_reservation!
-    @class_space.with_lock do
-      return nil unless @class_space.available?
-
-      Reservation.create!(
-        user: @user,
-        class_session: @class_session,
-        class_space: @class_space
-      )
-    end
-  rescue ActiveRecord::RecordInvalid => e
-    Rails.logger.error "Error de validación al crear reserva: #{e.message}"
-    raise
-  rescue => e
-    Rails.logger.error "Error al crear reserva: #{e.message}"
-    raise
+  def create_reservation!(**attributes)
+    Reservation.create!(user: @user, class_session: @class_session, class_space: @class_space, **attributes)
   end
 
-  def create_transaction!(type:, reference:)
+  def create_transaction!(type:, reference:, reservation:)
     Transaction.create!(
       user: @user,
       amount: 0,
@@ -204,7 +173,8 @@ class Reservations::CreateWithPaymentService
       transaction_type: type,
       reference: reference,
       status: :succeeded,
-      payment_intent_id: "#{@user.email}-#{reference.id}-#{Time.current.to_i}"
+      payment_intent_id: "reserva-#{reservation.id}",
+      metadata: { reservation_id: reservation.id }
     )
   end
 

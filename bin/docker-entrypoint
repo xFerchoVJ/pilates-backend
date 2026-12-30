@@ -22,9 +22,16 @@ until pg_isready -h $DB_HOST -p $DB_PORT -U $DB_USER; do
 done
 echo "✅ Base de datos lista!"
 
-# --- Ejecutar migraciones ---
-echo "🗄️ Ejecutando migraciones..."
-bundle exec rails db:migrate 2>/dev/null || bundle exec rails db:create db:migrate
+# --- Migraciones ---
+# En local se aplican solas. En producción no: primero se confirma el respaldo y luego se
+# corren a propósito (comando previo al deploy, o RUN_MIGRATIONS_ON_BOOT=true).
+if [ "$IS_LOCAL" != "false" ] || [ "$RUN_MIGRATIONS_ON_BOOT" = "true" ]; then
+  echo "🗄️ Ejecutando migraciones..."
+  bundle exec rails db:migrate || bundle exec rails db:create db:migrate
+elif ! bundle exec rails db:abort_if_pending_migrations; then
+  echo "⛔ Hay migraciones pendientes. Confirma el respaldo de la base y ejecuta: bundle exec rails db:migrate"
+  exit 1
+fi
 
 # --- Arrancar Rails por defecto si no hay comandos ---
 if [ "$IS_LOCAL" = "false" ]; then
