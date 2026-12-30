@@ -5,7 +5,7 @@ class Api::V1::LoungesController < ApplicationController
 
   # GET /lounges
   def index
-    @lounges = Lounge.includes(:lounge_design, :class_sessions).order(:created_at)
+    @lounges = Lounge.not_archived.includes(:lounge_design, :recent_class_sessions).order(:created_at)
 
     # Apply filters via service
     @lounges = ::Filters::LoungesFilter.call(@lounges, filter_params)
@@ -42,6 +42,7 @@ class Api::V1::LoungesController < ApplicationController
 
   # PATCH/PUT /lounges/1
   def update
+    authorize @lounge
     if @lounge.update(lounge_params)
       render json: @lounge, serializer: Api::V1::LoungesSerializer
     else
@@ -52,7 +53,7 @@ class Api::V1::LoungesController < ApplicationController
   # DELETE /lounges/1
   def destroy
     authorize @lounge
-    @lounge.destroy!
+    @lounge.archive!
   end
 
   private

@@ -1,10 +1,16 @@
 class ClassSession < ApplicationRecord
+  # Lo que necesita ClassSessionSerializer para listar sin consultas por cada clase.
+  LISTING_PRELOADS = [
+    :lounge, :class_spaces,
+    { instructor: User::LISTING_PRELOADS, active_reservations: [ :class_space, { user: :injuries } ] }
+  ].freeze
+
   belongs_to :instructor, class_name: "User"
-  # Debe declararse antes de :reservations: los dependents corren en orden y así
-  # la lista de espera ya no existe cuando se destruyen las reservas (evita pushes
-  # de "lugar liberado" y el error de FK que bloqueaba el hard delete).
+  # Una clase con reservas (activas o canceladas) es historial: se cierra con
+  # soft_delete!, nunca se borra. Debe declararse antes que los demás dependents.
+  has_many :reservations, dependent: :restrict_with_exception
+  has_many :active_reservations, -> { active }, class_name: "Reservation", inverse_of: :class_session
   has_many :class_waitlist_notifications, dependent: :delete_all
-  has_many :reservations, dependent: :destroy
   has_many :class_spaces, dependent: :destroy
   belongs_to :lounge
   belongs_to :class_session_template_publication, optional: true
@@ -18,7 +24,9 @@ class ClassSession < ApplicationRecord
   after_create :create_class_spaces
 
   def spots_left
-    class_spaces.where(status: :available).count
+    return class_spaces.count(&:available?) if class_spaces.loaded?
+
+    class_spaces.available.count
   end
 
   def full?
@@ -48,6 +56,8 @@ class ClassSession < ApplicationRecord
   }
   scope :upcoming, -> { where("end_time >= ?", Time.current) }
   scope :past, -> { where("end_time < ?", Time.current) }
+  # Lo que las respuestas incrustadas (sesión, salones) incluyen sin crecer con el historial.
+  scope :recent_or_upcoming, -> { where(end_time: 8.days.ago..) }
   scope :price_min, ->(min) { where("price >= ?", min.to_i) }
   scope :price_max, ->(max) { where("price <= ?", max.to_i) }
 

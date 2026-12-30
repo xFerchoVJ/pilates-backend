@@ -5,7 +5,12 @@ class Api::V1::ReservationsController < ApplicationController
 
   # GET /reservations
   def index
-    @reservations = Reservation.includes(:user, :class_session).order(:created_at)
+    @reservations = policy_scope(Reservation)
+                      .includes(user: User::LISTING_PRELOADS,
+                                class_space: [], class_session: ClassSession::LISTING_PRELOADS)
+                      .order(created_at: :desc, id: :desc)
+    # Las canceladas se conservan, pero solo se listan si se piden.
+    @reservations = @reservations.active unless params[:include_cancelled].to_s == "true"
 
     # Apply filters via service
     @reservations = ::Filters::ReservationsFilter.call(@reservations, filter_params)
@@ -15,10 +20,7 @@ class Api::V1::ReservationsController < ApplicationController
 
     authorize @reservations
     render json: {
-      reservations: ActiveModelSerializers::SerializableResource.new(
-        @reservations,
-        each_serializer: Api::V1::ReservationSerializer
-      ),
+      reservations: serialize_collection(@reservations, Api::V1::ReservationSerializer),
       pagination: pagination_metadata(@reservations)
     }
   end
@@ -31,7 +33,7 @@ class Api::V1::ReservationsController < ApplicationController
 
   # POST /reservations
   def create
-    @reservation = Reservation.new(reservation_params)
+    @reservation = Reservation.new(reservation_params.merge(paid_with: "manual"))
     authorize @reservation
     if @reservation.save
       render json: @reservation, status: :created, serializer: Api::V1::ReservationSerializer
@@ -43,6 +45,7 @@ class Api::V1::ReservationsController < ApplicationController
   # PATCH/PUT /reservations/1
   def update
     authorize @reservation
+    # El estado solo cambia con DELETE, que aplica las reglas de cancelación.
     if @reservation.update(reservation_params)
       render json: @reservation, serializer: Api::V1::ReservationSerializer, status: :ok
     else
@@ -53,9 +56,12 @@ class Api::V1::ReservationsController < ApplicationController
   # DELETE /reservations/1
   def destroy
     authorize @reservation
-    service = Reservations::CancelService.new(reservation: @reservation)
-    service.call
-    render json: { message: "Reserva cancelada correctamente" }, status: :ok
+    result = Reservations::CancelService.new(reservation: @reservation, cancelled_by: @current_user).call
+    if result[:success]
+      render json: { message: "Reserva cancelada correctamente" }, status: :ok
+    else
+      render json: { error: result[:message] }, status: :unprocessable_entity
+    end
   rescue => e
     Rails.logger.error "Error al cancelar reserva: #{e.message}"
     render json: { error: "Error al cancelar la reserva" }, status: :unprocessable_entity
@@ -91,6 +97,6 @@ class Api::V1::ReservationsController < ApplicationController
 
     # Only allow a list of trusted parameters through.
     def reservation_params
-      params.require(:reservation).permit(:user_id, :class_session_id, :class_space_id, :status)
+      params.require(:reservation).permit(:user_id, :class_session_id, :class_space_id)
     end
 end

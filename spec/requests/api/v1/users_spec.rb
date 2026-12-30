@@ -66,9 +66,9 @@ RSpec.describe 'api/v1/users', type: :request do
               phone: { type: :string },
               role: { type: :string, enum: %w[user instructor admin] },
               gender: { type: :string, enum: %w[hombre mujer otro] },
-              birthdate: { type: :string, format: :date },
-              required: %i[email password name last_name phone role gender birthdate]
-            }
+              birthdate: { type: :string, format: :date }
+            },
+            required: %i[email password name last_name phone role gender birthdate]
           }
         }
       }
@@ -76,14 +76,10 @@ RSpec.describe 'api/v1/users', type: :request do
       response(201, 'created') do
         let(:user) do
           {
-            email: 'created@users.example.com',
-            password: 'secret12',
-            name: 'Created',
-            last_name: 'User',
-            phone: '5555554444',
-            role: 'user',
-            gender: 'hombre',
-            birthdate: '1993-03-03'
+            user: {
+              email: 'created@users.example.com', password: 'secret12', name: 'Created', last_name: 'User',
+              phone: '5555554444', role: 'user', gender: 'hombre', birthdate: '1993-03-03'
+            }
           }
         end
 

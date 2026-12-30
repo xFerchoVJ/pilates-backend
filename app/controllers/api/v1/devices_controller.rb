@@ -17,7 +17,7 @@ class Api::V1::DevicesController < ApplicationController
 
   # POST /devices
   def create
-    @device = Device.new(device_params)
+    @device = @current_user.devices.new(device_params)
 
     authorize @device
     if @device.save
@@ -51,6 +51,6 @@ class Api::V1::DevicesController < ApplicationController
 
     # Only allow a list of trusted parameters through.
     def device_params
-      params.require(:device).permit(:user_id, :expo_push_token)
+      params.require(:device).permit(:expo_push_token)
     end
 end

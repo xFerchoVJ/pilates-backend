@@ -1,6 +1,9 @@
 class UserClassPackage < ApplicationRecord
+  class NoClassesLeftError < StandardError; end
+
   belongs_to :user
   belongs_to :class_package
+  has_many :reservations, dependent: :restrict_with_exception
 
   validates :remaining_classes, numericality: { greater_than_or_equal_to: 0 }
 
@@ -19,7 +22,23 @@ class UserClassPackage < ApplicationRecord
 
   def consume_class!
     return if class_package.unlimited?
-    decrement!(:remaining_classes)
-    update!(status: "completed") if remaining_classes.zero?
+
+    with_lock do
+      raise NoClassesLeftError, "El paquete #{id} ya no tiene clases" unless remaining_classes.positive?
+
+      left = remaining_classes - 1
+      update!(remaining_classes: left, status: left.zero? ? "completed" : status)
+    end
+  end
+
+  # Un paquete terminado vuelve a estar activo. Uno vencido (inactive) recibe la clase,
+  # pero no se reactiva.
+  def return_class!
+    return if class_package.unlimited?
+
+    with_lock do
+      update!(remaining_classes: remaining_classes + 1, status: status == "completed" ? "active" : status)
+    end
+    Rails.logger.warn "Clase devuelta al paquete vencido #{id}: requiere revisión" if status == "inactive"
   end
 end

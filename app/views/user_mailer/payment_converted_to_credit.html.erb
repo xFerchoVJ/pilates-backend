@@ -1,0 +1,12 @@
+<div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #3a2a25; line-height: 1.6;">
+  <h1 style="font-size: 20px;">Hola, <%= @user.name %></h1>
+  <p>
+    Recibimos tu pago<% if @class_session %> para <strong><%= @class_session.name %></strong><% end %>,
+    pero el lugar que elegiste dejó de estar disponible mientras se procesaba.
+  </p>
+  <p>
+    <strong>No perdiste tu dinero:</strong> ya tienes una clase a favor en tu cuenta. Al reservar otra clase se usa
+    automáticamente, sin volver a pagar.
+  </p>
+  <p>Luum Studio Pilates</p>
+</div>

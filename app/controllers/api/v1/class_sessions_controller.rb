@@ -12,7 +12,7 @@ class Api::V1::ClassSessionsController < ApplicationController
                         ClassSession.visible_to_customers
     end
 
-    @class_sessions = @class_sessions.includes(:instructor, :reservations).order(:start_time)
+    @class_sessions = @class_sessions.includes(ClassSession::LISTING_PRELOADS).order(:start_time)
 
     # Apply filters via service
     @class_sessions = ::Filters::ClassSessionsFilter.call(@class_sessions, filter_params)
@@ -22,10 +22,7 @@ class Api::V1::ClassSessionsController < ApplicationController
 
     authorize @class_sessions
     render json: {
-      class_sessions: ActiveModelSerializers::SerializableResource.new(
-        @class_sessions,
-        each_serializer: Api::V1::ClassSessionSerializer
-      ),
+      class_sessions: serialize_collection(@class_sessions, Api::V1::ClassSessionSerializer),
       pagination: pagination_metadata(@class_sessions)
     }
   end
@@ -78,7 +75,7 @@ class Api::V1::ClassSessionsController < ApplicationController
 
     render json: {
       created: sessions.count,
-      sessions: ActiveModelSerializers::SerializableResource.new(sessions, each_serializer: Api::V1::ClassSessionSerializer)
+      sessions: serialize_collection(sessions, Api::V1::ClassSessionSerializer)
     }, status: :created
   rescue ActiveRecord::RecordInvalid, ArgumentError, TypeError => e
     render json: { error: e.message }, status: :unprocessable_entity

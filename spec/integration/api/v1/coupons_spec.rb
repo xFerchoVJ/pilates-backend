@@ -52,7 +52,7 @@ RSpec.describe 'Api::V1::Coupons', type: :request do
       }
 
       response(201, "created") do
-        let!(:coupon) { build(:coupon) }
+        let(:coupon) { { coupon: { code: "NUEVO10", discount_type: "percentage", discount_value: 10 } } }
         after do |example|
           example.metadata[:response][:content] = {
             "application/json" => { example: JSON.parse(response.body, symbolize_names: true) }
@@ -88,6 +88,7 @@ RSpec.describe 'Api::V1::Coupons', type: :request do
       produces "application/json"
       security [ bearerAuth: [] ]
 
+      parameter name: :id, in: :path, type: :string, description: "coupon id"
       parameter name: :coupon, in: :body, required: true, schema: {
         type: :object,
         properties: {
@@ -110,8 +111,8 @@ RSpec.describe 'Api::V1::Coupons', type: :request do
       }
 
       response(200, "successful") do
-        let!(:coupon) { create(:coupon) }
-        let(:id) { coupon.id }
+        let(:id) { create(:coupon).id }
+        let(:coupon) { { coupon: { active: false } } }
         after do |example|
           example.metadata[:response][:content] = {
             "application/json" => { example: JSON.parse(response.body, symbolize_names: true) }
@@ -130,11 +131,6 @@ RSpec.describe 'Api::V1::Coupons', type: :request do
       response(204, "no content") do
         let!(:coupon) { create(:coupon) }
         let(:id) { coupon.id }
-        after do |example|
-          example.metadata[:response][:content] = {
-            "application/json" => { example: JSON.parse(response.body, symbolize_names: true) }
-          }
-        end
         run_test!
       end
     end
@@ -151,7 +147,7 @@ RSpec.describe 'Api::V1::Coupons', type: :request do
       parameter name: :price_cents, in: :query, type: :integer, description: "price cents"
 
       response(200, "successful") do
-        let!(:coupon) { create(:coupon) }
+        let!(:coupon) { create(:coupon, active: true, only_new_users: false, starts_at: 1.day.ago, ends_at: 1.day.from_now, times_used: 0) }
         let(:coupon_code) { coupon.code }
         let(:price_cents) { 1000 }
         after do |example|

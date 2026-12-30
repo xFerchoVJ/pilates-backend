@@ -19,11 +19,17 @@ class ApplicationController < ActionController::API
     # Verificar si el token está en la blacklist
     return if BlacklistedToken.blacklisted?(decoded["jti"])
 
-    @current_user = User.find_by(id: decoded["sub"])
+    @current_user = User.not_deleted.find_by(id: decoded["sub"])
   end
 
   def authenticate_user!
     render json: { error: "Debes de iniciar sesión" }, status: :unauthorized unless @current_user
+  end
+
+  # Serializa una lista dentro de un hash. Pasa quién pregunta, porque algunos
+  # serializadores ocultan datos personales según el rol.
+  def serialize_collection(records, serializer)
+    ActiveModelSerializers::SerializableResource.new(records, each_serializer: serializer, scope: current_user, scope_name: :current_user)
   end
 
   def require_role!(*roles)

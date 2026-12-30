@@ -54,7 +54,8 @@ class Api::V1::ClassPackagesController < ApplicationController
   # DELETE /api/v1/class_packages/1
   def destroy
     authorize @class_package
-    @class_package.destroy!
+    # Las alumnas que ya lo compraron lo conservan.
+    @class_package.archive!
   end
 
 
@@ -75,7 +76,7 @@ class Api::V1::ClassPackagesController < ApplicationController
 
   private
     def class_packages_scope
-      @current_user&.admin? ? ClassPackage.all : ClassPackage.active
+      @current_user&.admin? ? ClassPackage.not_archived : ClassPackage.active
     end
 
     # Use callbacks to share common setup or constraints between actions.

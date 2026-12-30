@@ -31,15 +31,15 @@ gem "bootsnap", require: false
 gem "bcrypt", "~> 3.1"
 gem "jwt", "~> 2.9"
 gem "rack-cors", "~> 2.0"
-gem 'google-id-token', '~> 1.4', '>= 1.4.2'
-gem 'dotenv-rails', '~> 2.1', '>= 2.1.1'
-gem 'pundit', '~> 2.5', '>= 2.5.2'
-gem 'sidekiq', '~> 7.0'
-gem 'sidekiq-cron', '~> 1.2'
+gem "google-id-token", "~> 1.4", ">= 1.4.2"
+gem "dotenv-rails", "~> 2.1", ">= 2.1.1"
+gem "pundit", "~> 2.5", ">= 2.5.2"
+gem "sidekiq", "~> 7.0"
+gem "sidekiq-cron", "~> 1.2"
 gem "redis", ">= 4.0.1"
 gem "cloudinary"
 gem "activestorage-cloudinary-service"
-gem 'pry', '~> 0.15.0'
+gem "pry", "~> 0.15.0"
 
 
 group :development, :test do
@@ -51,8 +51,8 @@ group :development, :test do
 
   # Omakase Ruby styling [https://github.com/rails/rubocop-rails-omakase/]
   gem "rubocop-rails-omakase", require: false
-  gem 'factory_bot_rails'
-  gem 'faker'
+  gem "factory_bot_rails"
+  gem "faker"
 end
 
 
@@ -63,7 +63,7 @@ gem "kaminari", "~> 1.2"
 gem "rswag-api"
 gem "rswag-ui"
 gem "rswag-specs"
-gem 'rspec-rails', '~> 8.0.0'
+gem "rspec-rails", "~> 8.0.0"
 gem "stripe"
-gem 'exponent-server-sdk'
+gem "exponent-server-sdk"
 gem "brevo-rails"

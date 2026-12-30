@@ -4,7 +4,7 @@ class Api::V1::LoungesDesignsController < ApplicationController
 
   # GET /api/v1/lounges_designs
   def index
-    @lounges_designs = LoungeDesign.all
+    @lounges_designs = LoungeDesign.not_archived
 
     authorize @lounges_designs
     render json: @lounges_designs, each_serializer: Api::V1::LoungeDesignSerializer
@@ -41,7 +41,7 @@ class Api::V1::LoungesDesignsController < ApplicationController
   # DELETE /api/v1/lounges_designs/1
   def destroy
     authorize @lounges_design
-    @lounges_design.destroy!
+    @lounges_design.archive!
   end
 
   private

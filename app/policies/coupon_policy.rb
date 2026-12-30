@@ -1,4 +1,4 @@
-class CouponsPolicy < ApplicationPolicy
+class CouponPolicy < ApplicationPolicy
   def index?
     user&.admin?
   end

@@ -17,13 +17,13 @@ RSpec.describe Reservation, type: :model do
     )
   end
 
-  describe "al cancelar (destroy)" do
+  describe "al cancelar" do
     it "libera el espacio y avisa a la lista de espera en clases futuras" do
       session = create(:class_session, start_time: 1.day.from_now, end_time: 1.day.from_now + 1.hour)
       reservation = reserve(session)
       entry = ClassWaitlistNotification.create!(class_session: session, user: waitlisted)
 
-      reservation.destroy!
+      reservation.cancel!
 
       expect(reservation.class_space.reload).to be_available
       expect(Notifications::PushNotificationsService).to have_received(:new).once
@@ -48,7 +48,7 @@ RSpec.describe Reservation, type: :model do
 
       expect { Reservations::CancelService.new(reservation: reservation).call }.not_to raise_error
 
-      expect(described_class.exists?(reservation.id)).to be(false)
+      expect(reservation.reload.status).to be(false)
       expect(failed_entry.reload.notified_at).to be_nil
       expect(notified_entry.reload.notified_at).to be_present
     end
@@ -58,7 +58,7 @@ RSpec.describe Reservation, type: :model do
       reservation = reserve(session)
       ClassWaitlistNotification.create!(class_session: session, user: waitlisted)
 
-      reservation.destroy!
+      reservation.cancel!
 
       expect(Notifications::PushNotificationsService).not_to have_received(:new)
     end

@@ -22,7 +22,7 @@ class NotificateClassSessionJob
   private
 
   def notify_users_for_class(class_session)
-    reservations = class_session.reservations.includes(:user)
+    reservations = class_session.reservations.active.includes(:user)
     return if reservations.empty?
 
     time_until_class = class_session.start_time - Time.current

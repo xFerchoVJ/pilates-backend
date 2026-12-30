@@ -50,7 +50,7 @@ RSpec.describe 'Api::V1::ClassPackages', type: :request do
       }
 
       response(201, 'created') do
-        let!(:class_package) { build(:class_package) }
+        let(:class_package) { { class_package: attributes_for(:class_package) } }
 
         after do |example|
           example.metadata[:response][:content] = {
@@ -71,7 +71,7 @@ RSpec.describe 'Api::V1::ClassPackages', type: :request do
       parameter name: :id, in: :path, type: :string, description: 'class_package id'
 
       response(200, 'successful') do
-        let!(:class_package) { create(:class_package) }
+        let(:id) { create(:class_package, status: true).id }
 
         after do |example|
           example.metadata[:response][:content] = {
@@ -100,7 +100,8 @@ RSpec.describe 'Api::V1::ClassPackages', type: :request do
       }
 
       response(200, 'successful') do
-        let!(:class_package) { create(:class_package) }
+        let(:id) { create(:class_package).id }
+        let(:class_package) { { class_package: { name: 'Paquete nuevo', price: 900 } } }
 
         after do |example|
           example.metadata[:response][:content] = {
@@ -117,13 +118,8 @@ RSpec.describe 'Api::V1::ClassPackages', type: :request do
       security [ bearerAuth: [] ]
       parameter name: :id, in: :path, type: :string, description: 'class_package id'
       response(204, 'no content') do
-        let!(:class_package) { create(:class_package) }
+        let(:id) { create(:class_package).id }
 
-        after do |example|
-          example.metadata[:response][:content] = {
-            'application/json' => { example: JSON.parse(response.body, symbolize_names: true) }
-          }
-        end
         run_test!
       end
     end
@@ -142,7 +138,13 @@ RSpec.describe 'Api::V1::ClassPackages', type: :request do
         }
       }
       response(200, 'successful') do
-        let!(:class_package) { create(:class_package) }
+        let(:Authorization) { auth_headers(student)["Authorization"] }
+        let(:class_package_id) { { class_package_id: create(:class_package, status: true).id } }
+
+        before do
+          allow(Stripe::PaymentIntent).to receive(:create).and_return(OpenStruct.new(id: "pi_1", client_secret: "secreto"))
+          allow(Stripe::PaymentIntent).to receive(:update)
+        end
 
         after do |example|
           example.metadata[:response][:content] = {

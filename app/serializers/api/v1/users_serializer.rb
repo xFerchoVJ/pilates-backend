@@ -3,7 +3,8 @@ class Api::V1::UsersSerializer < ActiveModel::Serializer
 
   has_many :injuries
   has_many :user_class_packages
-  has_many :reservations
+  # Solo activas y recientes: esta respuesta no debe crecer con todo el historial.
+  has_many(:reservations) { object.recent_reservations }
   has_many :transactions
   has_many :devices
   has_many :class_credits
@@ -18,7 +19,7 @@ class Api::V1::UsersSerializer < ActiveModel::Serializer
   end
 
   def active_user_class_packages
-    active_packages = object.user_class_packages.active.includes(:class_package)
+    active_packages = object.active_packages
 
     return "Sin paquetes activos" if active_packages.empty?
 
@@ -36,12 +37,7 @@ class Api::V1::UsersSerializer < ActiveModel::Serializer
   end
 
   def next_reservation
-    next_reservation = object.reservations
-                             .active
-                             .joins(:class_session)
-                             .where("class_sessions.start_time >= ?", Time.current)
-                             .order("class_sessions.start_time ASC")
-                             .first
+    next_reservation = object.upcoming_reservations.first
 
     return nil if next_reservation.nil?
 

@@ -4,7 +4,7 @@ class Api::V1::ClassCreditsController < ApplicationController
   include Filterable
 
   def index
-    @class_credits = ClassCredit.all
+    @class_credits = policy_scope(ClassCredit).includes(:user, :reservation)
     # Apply filters via service
     @class_credits = ::Filters::ClassCreditsFilter.call(@class_credits, filter_params)
 

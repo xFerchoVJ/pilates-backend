@@ -31,7 +31,7 @@ class Coupon < ApplicationRecord
       end
     end
 
-    if usage_limit.present? && times_used >= usage_limit
+    if usage_limit.present? && times_used.to_i >= usage_limit
       Rails.logger.error "Coupon #{code} has reached its usage limit"
       return false
     end
@@ -49,7 +49,7 @@ class Coupon < ApplicationRecord
 
   def remaining_global_uses
     return Float::INFINITY if usage_limit.blank?
-    [ usage_limit - times_used, 0 ].max
+    [ usage_limit - times_used.to_i, 0 ].max
   end
 
   def remaining_for_user(user)

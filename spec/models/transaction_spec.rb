@@ -23,7 +23,7 @@ RSpec.describe Transaction, type: :model do
     end
 
     it 'allows multiple transactions with the same reference_id' do
-      reference_id = 5
+      reference_id = create(:class_session).id
       create(:transaction, reference_id:)
       duplicate = build(:transaction, reference_id:)
       expect(duplicate).to be_valid

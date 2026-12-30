@@ -1,5 +1,7 @@
 class LoungeDesign < ApplicationRecord
-  has_many :lounges, dependent: :destroy
+  include Archivable
+
+  has_many :lounges, dependent: :restrict_with_exception
 
   validates :name, presence: true
   validates :layout_json, presence: true

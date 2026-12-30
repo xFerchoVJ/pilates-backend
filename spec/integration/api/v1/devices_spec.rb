@@ -26,15 +26,13 @@ RSpec.describe 'Api::V1::Devices', type: :request do
       parameter name: :device, in: :body, required: true, schema: {
         type: :object,
         properties: {
-          user_id: { type: :integer },
           expo_push_token: { type: :string }
         },
-        required: %i[user_id expo_push_token]
+        required: %i[expo_push_token]
       }
 
       response(201, 'created') do
-        let!(:user) { create(:user) }
-        let!(:device) { create(:device, user: user) }
+        let(:device) { { device: { expo_push_token: 'token-nuevo' } } }
 
         after do |example|
           example.metadata[:response][:content] = { 'application/json' => { example: JSON.parse(response.body, symbolize_names: true) } }
@@ -52,7 +50,7 @@ RSpec.describe 'Api::V1::Devices', type: :request do
       parameter name: :id, in: :path, type: :string, description: 'device id'
 
       response(200, 'successful') do
-        let!(:device) { create(:device) }
+        let!(:device) { create(:device, user: swagger_admin) }
         let(:id) { device.id }
         after do |example|
           example.metadata[:response][:content] = { 'application/json' => { example: JSON.parse(response.body, symbolize_names: true) } }
@@ -77,8 +75,7 @@ RSpec.describe 'Api::V1::Devices', type: :request do
       }
 
       response(200, 'successful') do
-        let!(:device) { create(:device) }
-        let(:id) { device.id }
+        let(:id) { create(:device, user: swagger_admin).id }
         let(:device) { { device: { expo_push_token: 'new_expo_push_token' } } }
 
         after do |example|
@@ -94,11 +91,8 @@ RSpec.describe 'Api::V1::Devices', type: :request do
       security [ bearerAuth: [] ]
       parameter name: :id, in: :path, type: :string, description: 'device id'
       response(204, 'no content') do
-        let!(:device) { create(:device) }
+        let!(:device) { create(:device, user: swagger_admin) }
         let(:id) { device.id }
-        after do |example|
-          example.metadata[:response][:content] = { 'application/json' => { example: JSON.parse(response.body, symbolize_names: true) } }
-        end
         run_test!
       end
     end

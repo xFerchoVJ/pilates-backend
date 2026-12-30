@@ -1,131 +1,84 @@
 class Reservations::CancelService
-  def initialize(reservation:)
+  REFUND_WINDOW = 6.hours
+
+  def initialize(reservation:, cancelled_by: nil)
     @reservation = reservation
-    @user = reservation.user
+    @cancelled_by = cancelled_by
   end
 
+  # Es idempotente: cancelar una reserva ya cancelada no devuelve nada más.
   def call
-    Rails.logger.info("Cancelando reserva: #{@reservation.id}")
     Reservation.transaction do
-      handle_refund_logic
-      Rails.logger.info("Reembolsando reserva: #{@reservation.id}")
-      @reservation.destroy!
-      Rails.logger.info("Reserva cancelada: #{@reservation.id}")
+      # Mismo orden que al reservar (alumna, clase), para no bloquearse entre sí.
+      @user = User.lock.find(@reservation.user_id)
+      @class_session = ClassSession.lock.find(@reservation.class_session_id)
+      @reservation.lock!
+
+      if !@reservation.status?
+        { success: true, message: "La reserva ya estaba cancelada" }
+      elsif @class_session.end_time <= Time.current
+        { success: false, message: "La clase ya terminó" }
+      else
+        give_back_class if refundable?
+        @reservation.cancel!(by: @cancelled_by)
+        { success: true, message: "Reserva cancelada correctamente" }
+      end
     end
   end
 
   private
 
-  # -----------------------------------------
-  # Lógica de reembolsos según método de pago
-  # -----------------------------------------
-  def handle_refund_logic
-    tx = find_transaction
-    return if tx.blank?            # No debería pasar pero por si acaso
-
-    # Si falta más de 6 horas para la clase
-    return unless refundable?      # <- si ya no es elegible, no se devuelve nada
-
-    case tx.transaction_type
-    when "class_redeemed"
-      refund_package(tx)
-    when "class_payment"
-      refund_payment(tx)
-    when "class_credit_used"
-      refund_credit(tx)
-    end
-  end
-
-  # -----------------------------------------
-  # Buscar la transacción asociada a la reserva
-  # -----------------------------------------
-  def find_transaction
-    # Para class_payment: la transacción referencia directamente a la reserva
-    tx = Transaction.find_by(reference: @reservation, reference_type: "Reservation")
-    return tx if tx.present?
-
-    # Para class_credit_used: la transacción referencia al crédito usado
-    credit = ClassCredit.find_by(reservation: @reservation, status: "used")
-    if credit
-      tx = Transaction.find_by(
-        reference: credit,
-        reference_type: "ClassCredit",
-        transaction_type: "class_credit_used"
-      )
-      return tx if tx.present?
-    end
-
-    # Para class_redeemed: necesitamos encontrar qué paquete se usó
-    # Buscamos la transacción más reciente de tipo class_redeemed del usuario
-    # que se haya creado antes o al mismo tiempo que la reserva
-    tx = Transaction.where(
-      user: @user,
-      transaction_type: "class_redeemed",
-      reference_type: "UserClassPackage"
-    ).where("created_at <= ?", @reservation.created_at + 1.minute)
-     .order(created_at: :desc)
-     .first
-
-    # Verificar que la transacción referencie un paquete válido del usuario
-    if tx && tx.reference.is_a?(UserClassPackage) && tx.reference.user == @user
-      return tx
-    end
-
-    nil
-  end
-
-  # -----------------------------------------
-  # REGRESAR 1 CLASE AL PAQUETE
-  # -----------------------------------------
-  def refund_package(tx)
-    package = tx.reference if tx.reference.is_a?(UserClassPackage)
-    return if package.nil?
-
-    # Solo incrementar si no es ilimitado
-    unless package.class_package.unlimited?
-      package.increment!(:remaining_classes)
-      # Si estaba completado, reactivarlo
-      package.update!(status: "active") if package.status == "completed"
-    end
-  end
-
-  # -----------------------------------------
-  # CREAR NUEVO CRÉDITO POR PAGO
-  # -----------------------------------------
-  def refund_payment(tx)
-    # Crear crédito de clase asociado a la reserva
-    # Con dependent: :nullify, el crédito se preservará cuando se destruya la reserva
-    ClassCredit.create!(
-      user: @user,
-      reservation: @reservation,
-      status: "unused"
-    )
-  end
-
-  # -----------------------------------------
-  # RESTAURAR EL CRÉDITO USADO
-  # -----------------------------------------
-  def refund_credit(tx)
-    credit = tx.reference if tx.reference.is_a?(ClassCredit)
-    credit ||= ClassCredit.find_by(reservation: @reservation, status: "used")
-    return if credit.nil?
-
-    # Actualizar el crédito y desasociarlo de la reserva
-    # para que no se destruya cuando se destruya la reserva
-    credit.update!(
-      status: "unused",
-      used_at: nil,
-      reservation: nil
-    )
-  end
-
-  # -----------------------------------------
-  # Regla de > 6 horas para aplicar reembolsos
-  # La reserva siempre se puede cancelar, pero los reembolsos
-  # solo se aplican si faltan más de 6 horas para la clase
-  # -----------------------------------------
+  # La reserva siempre se puede cancelar, pero la clase solo se devuelve si faltan
+  # más de 6 horas.
   def refundable?
-    class_time = @reservation.class_session.start_time
-    Time.current < (class_time - 6.hours)
+    Time.current < (@class_session.start_time - REFUND_WINDOW)
+  end
+
+  def give_back_class
+    case @reservation.paid_with
+    when "package" then @reservation.user_class_package&.return_class!
+    when "credit" then restore_credit
+    when "payment" then create_credit
+    when "manual" then nil # No se cobró nada, no hay nada que devolver.
+    else give_back_legacy_class
+    end
+  end
+
+  def create_credit
+    ClassCredit.create!(user: @user, status: "unused")
+  end
+
+  def restore_credit
+    credit = ClassCredit.lock.find_by(reservation: @reservation, status: "used")
+    credit&.update!(status: "unused", used_at: nil, reservation: nil)
+  end
+
+  # -----------------------------------------
+  # Reservas anteriores a paid_with: se deduce con qué se pagó.
+  # -----------------------------------------
+  def give_back_legacy_class
+    if Transaction.class_payment.exists?(reference: @reservation)
+      create_credit
+    elsif ClassCredit.used.exists?(reservation: @reservation)
+      restore_credit
+    else
+      legacy_package&.return_class!
+    end
+  end
+
+  # El movimiento class_redeemed se creaba en la misma operación, justo después de su
+  # reserva: es el primero que le sigue, sin otra reserva de la alumna en medio. Si no lo
+  # hay, la reserva se agregó a mano y no se cobró.
+  def legacy_package
+    following = @reservation.created_at..(@reservation.created_at + 10.seconds)
+    redeemed = Transaction.class_redeemed
+                          .where(user: @user, reference_type: "UserClassPackage", created_at: following)
+                          .order(:created_at)
+                          .first
+    return unless redeemed
+
+    another_in_between = @user.reservations.where.not(id: @reservation.id)
+                              .exists?(created_at: @reservation.created_at..redeemed.created_at)
+    redeemed.reference unless another_in_between
   end
 end

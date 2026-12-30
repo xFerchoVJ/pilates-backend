@@ -42,14 +42,22 @@ RSpec.describe CleanupPastClassSessionsJob do
       expect { described_class.new.perform }.not_to change(ClassAttendance, :count)
     end
 
-    it "conserva las asistencias después del hard delete" do
-      session = create_session(start_time: 10.days.ago)
-      reserve(session)
+    it "nunca borra clases viejas ni sus reservas" do
+      finished = create_session(start_time: 60.days.ago)
+      reservation = reserve(finished)
+      closed = create_session(start_time: 60.days.ago)
+      closed.update_column(:deleted_at, 60.days.ago)
 
-      described_class.new.perform
+      2.times { described_class.new.perform }
 
-      expect(ClassSession.exists?(session.id)).to be(false)
-      expect(ClassAttendance.where(class_session_id: session.id).count).to eq(1)
+      expect(ClassSession.exists?(finished.id)).to be(true)
+      expect(ClassSession.exists?(closed.id)).to be(true)
+      expect(reservation.reload).to have_attributes(status: true, class_session_id: finished.id)
+    end
+
+    it "no cuenta como asistencia una reserva cancelada" do
+      reserve(create_session(start_time: 2.days.ago)).update_columns(status: false)
+      expect { described_class.new.perform }.not_to change(ClassAttendance, :count)
     end
 
     it "no registra clases futuras ni clases canceladas (soft delete)" do
@@ -62,19 +70,45 @@ RSpec.describe CleanupPastClassSessionsJob do
     end
   end
 
-  describe "hard delete de clases con lista de espera" do
-    it "borra la clase sin mandar pushes de lugar liberado" do
+  describe "clases viejas con lista de espera" do
+    it "no manda avisos de lugar liberado" do
       session = create_session(start_time: 10.days.ago)
       reserve(session)
       waitlisted = create(:user, role: "user")
       waitlisted.devices.create!(expo_push_token: "ExponentPushToken[test]")
       ClassWaitlistNotification.create!(class_session: session, user: waitlisted)
 
-      described_class.new.perform
-
-      expect(ClassSession.exists?(session.id)).to be(false)
-      expect(ClassWaitlistNotification.where(class_session_id: session.id)).to be_empty
+      3.times { described_class.new.perform }
       expect(Notifications::PushNotificationsService).not_to have_received(:new)
+    end
+  end
+
+  describe "cierre de clases vacías" do
+    def closed?(session)
+      session.reload.deleted_at.present?
+    end
+
+    it "cierra la que nunca tuvo reservas" do
+      session = create_session(start_time: 50.minutes.from_now)
+      described_class.new.perform
+      expect(closed?(session)).to be(true)
+    end
+
+    it "cierra la que tuvo una reserva y se canceló, y conserva esa reserva" do
+      session = create_session(start_time: 40.minutes.from_now)
+      reservation = reserve(session)
+      Reservations::CancelService.new(reservation: reservation).call
+      2.times { described_class.new.perform }
+      expect(closed?(session)).to be(true)
+      expect(reservation.reload.status).to be(false)
+    end
+
+    it "no cierra la que tiene una activa y una cancelada" do
+      session = create_session(start_time: 50.minutes.from_now)
+      Reservations::CancelService.new(reservation: reserve(session)).call
+      reserve(session)
+      described_class.new.perform
+      expect(closed?(session)).to be(false)
     end
   end
 end

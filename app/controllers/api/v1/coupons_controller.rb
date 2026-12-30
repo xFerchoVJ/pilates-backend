@@ -30,7 +30,7 @@ class Api::V1::CouponsController < ApplicationController
   # POST /coupons
   def create
     @coupon = Coupon.new(coupon_params)
-    @coupon.code = @coupon.code.upcase
+    @coupon.code = @coupon.code&.upcase
 
     authorize @coupon
     if @coupon.save

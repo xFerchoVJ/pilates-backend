@@ -14,4 +14,11 @@ class UserMailer < ApplicationMailer
     @class_space = reservation.class_space
     mail(to: @user.email, subject: "Confirmación de reserva - #{@class_session.name}")
   end
+
+  # Pagó una clase, pero el lugar ya no estaba disponible y recibió un crédito.
+  def payment_converted_to_credit(transaction)
+    @user = transaction.user
+    @class_session = ClassSession.find_by(id: transaction.reference_id) if transaction.reference_type == "ClassSession"
+    mail(to: @user.email, subject: "Tu lugar ya no estaba disponible: te dejamos una clase a favor")
+  end
 end
