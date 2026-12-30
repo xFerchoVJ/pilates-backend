@@ -39,7 +39,6 @@ Rails.application.routes.draw do
 
       namespace :public do
         get "class_sessions/schedule", to: "class_sessions#schedule"
-        get "studio", to: "studio#show"
       end
 
       namespace :admin do
@@ -52,8 +51,6 @@ Rails.application.routes.draw do
         resources :class_credits, only: [] do
           member { post :void }
         end
-
-        patch "studio", to: "studio#update"
       end
 
       resources :class_sessions do

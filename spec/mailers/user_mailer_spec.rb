@@ -11,9 +11,8 @@ RSpec.describe UserMailer do
   def html(mail) = mail.body.encoded.dup.force_encoding("UTF-8")
 
   it "la confirmación lleva la fecha en español y los datos del estudio" do
-    StudioSetting.create!(StudioSetting::DEFAULTS.merge(phone: "312 000 1122", email: "hola@luum.mx"))
     body = html(described_class.reservation_confirmation(reservation))
-    expect(body).to include("12 de enero de 2027", "9:00 a.m.", "312 000 1122", "hola@luum.mx", "© #{Time.current.year}")
+    expect(body).to include("12 de enero de 2027", "9:00 a.m.", "+52 312 444 1727", "luumws@gmail.com", "© #{Time.current.year}")
     expect(body).not_to match(/luumstudio|January|2024/)
   end
 

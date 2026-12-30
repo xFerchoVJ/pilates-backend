@@ -88,9 +88,6 @@ The schedule lives in `config/initializers/sidekiq.rb`.
 ### Notifications Go Out Once
 Every push and email claims a `NotificationDelivery` row first (unique by `event_key` + user + channel), so a repeated job never sends twice. Jobs re-read the reservation and the class right before sending. Only failures where nothing left the server (`ExpoClient::NotSentError`) are retried. New emails must set `@event_key` in the mailer action.
 
-### Studio Data
-Phone, email, address and opening hours live in `StudioSetting` (single row, `StudioSetting.current`). Admins edit it with `PATCH /api/v1/admin/studio`; web, app and emails read it (`GET /api/v1/public/studio`). Never hard-code these values.
-
 ### History Is Never Deleted
 Sessions, reservations, credits, purchases and attendances change state instead of being destroyed:
 - `Reservation` — cancelled with `cancel!` (`status: false`, `cancelled_at`, `cancelled_by`). Use the `active` scope to count or list. Cancel through `Reservations::CancelService`, which refunds based on `paid_with`.

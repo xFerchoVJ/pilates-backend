@@ -2,7 +2,6 @@ class ApplicationMailer < ActionMailer::Base
   default from: "from@example.com"
   layout "mailer"
 
-  before_action { @studio = StudioSetting.current }
   around_deliver :deliver_once
 
   private

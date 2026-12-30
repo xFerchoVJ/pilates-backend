@@ -324,23 +324,6 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_29_000004) do
     t.index ["user_id"], name: "index_reservations_on_user_id"
   end
 
-  create_table "studio_settings", force: :cascade do |t|
-    t.integer "singleton_key", default: 0, null: false
-    t.string "phone", null: false
-    t.string "whatsapp"
-    t.string "email", null: false
-    t.string "address", null: false
-    t.string "city", null: false
-    t.text "maps_embed_url"
-    t.string "instagram_url"
-    t.jsonb "opening_hours", default: [], null: false
-    t.bigint "updated_by_id"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["singleton_key"], name: "index_studio_settings_on_singleton_key", unique: true
-    t.index ["updated_by_id"], name: "index_studio_settings_on_updated_by_id"
-  end
-
   create_table "transactions", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.integer "amount", null: false
@@ -423,7 +406,6 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_29_000004) do
   add_foreign_key "reservations", "user_class_packages"
   add_foreign_key "reservations", "users"
   add_foreign_key "reservations", "users", column: "cancelled_by_id"
-  add_foreign_key "studio_settings", "users", column: "updated_by_id"
   add_foreign_key "transactions", "users"
   add_foreign_key "user_class_packages", "class_packages"
   add_foreign_key "user_class_packages", "users"
