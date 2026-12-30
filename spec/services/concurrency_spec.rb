@@ -98,6 +98,45 @@ RSpec.describe "Operaciones simultáneas" do
     expect(session.reservations.active.count).to eq(booking ? 1 : 0)
   end
 
+  it "el cierre automático y un alta a mano no dejan una reserva en una clase cerrada" do
+    user = student
+    session = class_at(40.minutes.from_now)
+    space = free_space(session)
+    slow_down(ClassSession, :soft_delete!)
+
+    _, added = run_together(
+      -> { CleanupPastClassSessionsJob.new.perform },
+      -> { sleep 0.05; Reservation.create(user: user, class_session: ClassSession.find(session.id), class_space: ClassSpace.find(space.id), paid_with: "manual").persisted? }
+    )
+    expect(session.reload.deleted_at.nil?).to eq(added)
+    expect(session.reservations.active.count).to eq(added ? 1 : 0)
+  end
+
+  it "cancelar la última reserva y reservar a la vez no deja a nadie en una clase cerrada" do
+    leaving, arriving = student, student
+    give_package(arriving)
+    session = class_at(40.minutes.from_now)
+    reservation = Reservation.create!(user: leaving, class_session: session, class_space: free_space(session), paid_with: "manual")
+    slow_down(ClassSession, :soft_delete!)
+
+    _, booked = run_together(
+      -> { Reservations::CancelService.new(reservation: Reservation.find(reservation.id)).call },
+      -> { sleep 0.05; book(arriving, session)[:success] }
+    )
+    expect(session.reload.deleted_at.nil?).to eq(booked)
+    expect(session.reservations.active.count).to eq(booked ? 1 : 0)
+  end
+
+  it "dos procesos con el mismo recordatorio mandan uno solo" do
+    user = student
+    phone_for(user)
+    session = class_at(55.minutes.from_now)
+    travel_to(1.day.ago) { Reservation.create!(user: user, class_session: session, class_space: free_space(session), paid_with: "manual") }
+
+    run_together(*Array.new(3) { -> { NotificateClassSessionJob.new.perform } })
+    expect(expo.messages.size).to eq(1)
+  end
+
   it "agregar a mano y reservar a la vez no se bloquean entre sí" do
     user = student
     give_package(user)

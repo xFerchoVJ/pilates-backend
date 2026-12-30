@@ -3,7 +3,6 @@
 class CleanupPastClassSessionsJob
   include Sidekiq::Job
 
-  CLOSE_BEFORE = 1.hour
   # Margen para ponerse al día si el job estuvo detenido.
   ATTENDANCE_LOOKBACK = 30.days
 
@@ -15,23 +14,11 @@ class CleanupPastClassSessionsJob
 
   private
 
+  # Las que se vacían a última hora se cierran al cancelar (Reservation#cancel!). Aquí caen
+  # las que nunca tuvieron reservas y cualquiera que se haya escapado.
   def close_empty_sessions
-    empty_sessions = ClassSession.active
-                                 .where(start_time: Time.current..CLOSE_BEFORE.from_now)
-                                 .where.missing(:active_reservations)
-
-    count_processed(empty_sessions, "closing") { |session| close_if_still_empty(session) }
-  end
-
-  # Bloquea la clase y vuelve a contar, por si alguien reservó en ese instante.
-  def close_if_still_empty(session)
-    session.with_lock do
-      next 0 if session.deleted_at.present? || session.reservations.active.exists?
-
-      session.soft_delete!
-      Rails.logger.info "Closed session #{session.id} (#{session.name}) - no reservations, starts at #{session.start_time}"
-      1
-    end
+    empty_sessions = ClassSession.closable_when_empty.where.missing(:active_reservations)
+    count_processed(empty_sessions, "closing") { |session| session.close_if_empty! ? 1 : 0 }
   end
 
   # Es idempotente: si una corrida falla, la siguiente completa lo que falte.

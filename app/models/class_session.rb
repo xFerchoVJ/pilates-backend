@@ -5,7 +5,13 @@ class ClassSession < ApplicationRecord
     { instructor: User::LISTING_PRELOADS, active_reservations: [ :class_space, { user: :injuries } ] }
   ].freeze
 
+  # Una clase sin reservas activas se cierra cuando falta este tiempo o menos.
+  CLOSE_EMPTY_BEFORE = 1.hour
+  # empty: se quedó sin reservas. studio: la eliminó una administradora o su instructora.
+  CLOSED_REASONS = %w[empty studio].freeze
+
   belongs_to :instructor, class_name: "User"
+  belongs_to :closed_by, class_name: "User", optional: true
   # Una clase con reservas (activas o canceladas) es historial: se cierra con
   # soft_delete!, nunca se borra. Debe declararse antes que los demás dependents.
   has_many :reservations, dependent: :restrict_with_exception
@@ -17,6 +23,7 @@ class ClassSession < ApplicationRecord
 
   validates :name, :start_time, :end_time, :instructor_id, :lounge_id, :price, presence: true
   validates :price, numericality: { greater_than: 0 }
+  validates :closed_reason, inclusion: { in: CLOSED_REASONS }, allow_nil: true
 
   validate :end_after_start
   validate :user_is_instructor
@@ -66,9 +73,36 @@ class ClassSession < ApplicationRecord
   scope :deleted, -> { where.not(deleted_at: nil) }
   # Customers see only active classes that haven't finished (assuming 'upcoming' covers future end_time)
   scope :visible_to_customers, -> { active.upcoming }
+  scope :closable_when_empty, -> { active.upcoming.where(start_time: ..CLOSE_EMPTY_BEFORE.from_now) }
 
-  def soft_delete!
-    update!(deleted_at: Time.current)
+  # "a las 9:00 a.m.", para avisos.
+  def clock_text
+    "#{start_time.strftime('%-l') == '1' ? 'a la' : 'a las'} #{I18n.l(start_time, format: :clock, locale: :es)}"
+  end
+
+  def closed?
+    deleted_at.present?
+  end
+
+  # Cierra la clase sin borrar nada. No valida lo demás: una clase cuya instructora cambió
+  # de rol también se tiene que poder cerrar.
+  def soft_delete!(reason: "studio", by: nil)
+    return if closed?
+
+    assign_attributes(deleted_at: Time.current, closed_reason: reason, closed_by: by)
+    save!(validate: false)
+  end
+
+  # Bloquea la clase y vuelve a contar, por si alguien reserva en ese instante. Regresa si la cerró.
+  def close_if_empty!
+    with_lock do
+      closable = !closed? && start_time <= CLOSE_EMPTY_BEFORE.from_now && end_time > Time.current
+      next false if !closable || reservations.active.exists?
+
+      soft_delete!(reason: "empty")
+      Rails.logger.info "Closed session #{id} (#{name}) - no reservations, starts at #{start_time}"
+      true
+    end
   end
 
   private

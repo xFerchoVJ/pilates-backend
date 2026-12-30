@@ -61,7 +61,7 @@ Business logic lives in `app/services/`, organized by domain:
 - `class_packages/purchase_with_payment_service.rb` — package purchase flow
 - `class_sessions/recurring_creator.rb` — bulk session creation
 - `coupons/` — validation and finalization
-- `notifications/push_notifications_service.rb` — Expo push
+- `notifications/push_notifications_service.rb` — Expo push, one delivery per event and person
 - `filters/` — one filter service per resource, applied via scopes
 
 ### Filtering Pattern
@@ -75,11 +75,18 @@ Each resource has a corresponding filter service (e.g., `ClassSessionsFilter`). 
 5. If the paid spot is no longer available, the user gets a `ClassCredit` and an email instead
 
 ### Background Jobs (Sidekiq)
-Scheduled via `sidekiq-cron` (`config/sidekiq.yml`):
+Scheduled via `sidekiq-cron`:
 - `CleanupExpiredTokensJob` — daily at 2 AM
 - `CleanupPastClassSessionsJob` — every 15 minutes (closes sessions with no active reservations that start within the hour, records attendances; never deletes)
+- `CheckPushReceiptsJob` — every 15 minutes (asks Expo whether pushes arrived, removes devices that no longer have the app)
 - `DeactivePastClassPackagesJob` — daily at 2 AM
-- `NotificateClassSessionJob` — enqueued on reservation creation
+- `NotificateClassSessionJob` — every 10 minutes (reminds each reservation of classes starting in 15–65 minutes)
+- `NotifyWaitlistJob` — enqueued when a reservation is cancelled
+
+The schedule lives in `config/initializers/sidekiq.rb`.
+
+### Notifications Go Out Once
+Every push and email claims a `NotificationDelivery` row first (unique by `event_key` + user + channel), so a repeated job never sends twice. Jobs re-read the reservation and the class right before sending. Only failures where nothing left the server (`ExpoClient::NotSentError`) are retried. New emails must set `@event_key` in the mailer action.
 
 ### History Is Never Deleted
 Sessions, reservations, credits, purchases and attendances change state instead of being destroyed:
@@ -90,7 +97,7 @@ Sessions, reservations, credits, purchases and attendances change state instead 
 When touching balances or spots, lock in this order to avoid deadlocks: user → class session → space/package/credit.
 
 ### Soft Deletes
-`ClassSession` uses a `deleted_at` column for soft deletion. Use the `active` scope to exclude deleted records; `deleted` scope to query only deleted ones.
+`ClassSession` uses a `deleted_at` column for soft deletion, with `closed_reason` (`empty`, `studio`) and `closed_by`. Cancelling the last reservation of a session that starts within the hour closes it in the same transaction. Use the `active` scope to exclude deleted records; `deleted` scope to query only deleted ones.
 
 ### Key Models
 - **User** — roles: `user`, `instructor`, `admin`. Supports Google OAuth (`provider`, `uid`). Has push notification devices, injuries, packages, reservations.

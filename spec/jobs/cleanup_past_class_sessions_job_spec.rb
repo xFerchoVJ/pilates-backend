@@ -1,12 +1,6 @@
 require "rails_helper"
 
 RSpec.describe CleanupPastClassSessionsJob do
-  let(:push_service) { instance_double(Notifications::PushNotificationsService, call: { success: true }) }
-
-  before do
-    allow(Notifications::PushNotificationsService).to receive(:new).and_return(push_service)
-  end
-
   def create_session(start_time:, end_time: start_time + 1.hour)
     create(:class_session, start_time: start_time, end_time: end_time)
   end
@@ -75,11 +69,11 @@ RSpec.describe CleanupPastClassSessionsJob do
       session = create_session(start_time: 10.days.ago)
       reserve(session)
       waitlisted = create(:user, role: "user")
-      waitlisted.devices.create!(expo_push_token: "ExponentPushToken[test]")
+      phone_for(waitlisted)
       ClassWaitlistNotification.create!(class_session: session, user: waitlisted)
 
       3.times { described_class.new.perform }
-      expect(Notifications::PushNotificationsService).not_to have_received(:new)
+      expect(expo.messages).to be_empty
     end
   end
 
@@ -105,10 +99,65 @@ RSpec.describe CleanupPastClassSessionsJob do
 
     it "no cierra la que tiene una activa y una cancelada" do
       session = create_session(start_time: 50.minutes.from_now)
-      Reservations::CancelService.new(reservation: reserve(session)).call
+      cancelled = reserve(session)
       reserve(session)
+      Reservations::CancelService.new(reservation: cancelled).call
       described_class.new.perform
       expect(closed?(session)).to be(false)
+    end
+
+    it "la que se vacía faltando 40 minutos se cierra en ese momento, sin esperar al job" do
+      session = create_session(start_time: 40.minutes.from_now)
+      Reservations::CancelService.new(reservation: reserve(session)).call
+      expect(session.reload).to have_attributes(deleted_at: be_present, closed_reason: "empty")
+    end
+
+    it "la que se vacía 5 minutos antes también se cierra" do
+      session = create_session(start_time: 5.minutes.from_now)
+      Reservations::CancelService.new(reservation: reserve(session)).call
+      expect(closed?(session)).to be(true)
+    end
+
+    it "la que se vacía con más de una hora sigue abierta" do
+      session = create_session(start_time: 61.minutes.from_now)
+      Reservations::CancelService.new(reservation: reserve(session)).call
+      expect(closed?(session)).to be(false)
+    end
+
+    it "la que se vacía porque la alumna eliminó su cuenta también se cierra" do
+      session = create_session(start_time: 40.minutes.from_now)
+      user = student
+      reserve(session, user)
+      Users::AnonymizeService.new(user: user).call
+      expect(closed?(session)).to be(true)
+    end
+
+    it "cierra la que ya empezó sin nadie, por si el job no corrió a tiempo" do
+      session = create_session(start_time: 10.minutes.ago)
+      described_class.new.perform
+      expect(closed?(session)).to be(true)
+    end
+
+    it "cierra aunque quien la daba ya no sea instructora" do
+      session = create_session(start_time: 40.minutes.from_now)
+      session.instructor.update!(role: "user")
+      described_class.new.perform
+      expect(closed?(session)).to be(true)
+    end
+
+    it "correr dos veces no cambia la hora ni el motivo del cierre" do
+      session = create_session(start_time: 40.minutes.from_now)
+      described_class.new.perform
+      first = session.reload.deleted_at
+      travel(5.minutes) { described_class.new.perform }
+      expect(session.reload.deleted_at).to eq(first)
+    end
+
+    it "una clase cerrada no acepta reservas, ni agregadas a mano" do
+      session = create_session(start_time: 40.minutes.from_now)
+      described_class.new.perform
+      session.reload
+      expect(Reservation.new(user: student, class_session: session, class_space: free_space(session), paid_with: "manual")).to be_invalid
     end
   end
 end
