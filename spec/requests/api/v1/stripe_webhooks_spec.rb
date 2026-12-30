@@ -125,6 +125,7 @@ RSpec.describe "Webhook de Stripe", type: :request do
       mail = UserMailer.payment_converted_to_credit(transaction)
       expect(mail.to).to eq([ user.email ])
       expect(mail.body.encoded).to include(session.name, "clase a favor")
+      expect(user.class_credits.sole.expires_at).to be_nil
     end
 
     it "repetir el evento no regala otro crédito" do

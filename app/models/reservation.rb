@@ -19,6 +19,7 @@ class Reservation < ApplicationRecord
   validates :user_id, :class_session_id, :class_space_id, presence: true
   validates :paid_with, inclusion: { in: PAID_WITH }, allow_nil: true
   validate :class_space_belongs_to_class_session
+  validate :class_session_open, if: :taking_space?
   validate :class_space_available, if: :taking_space?
   validate :class_session_not_full, if: :taking_space?
   validate :class_space_must_exist
@@ -38,9 +39,13 @@ class Reservation < ApplicationRecord
   scope :created_to, ->(date) { where(created_at: ..date.end_of_day) }
 
   # La reserva cambia de estado, no se borra. Las reglas de devolución viven en
-  # Reservations::CancelService.
+  # Reservations::CancelService. Si era la última de una clase por empezar, la cierra.
   def cancel!(by: nil)
-    update!(status: false, cancelled_at: Time.current, cancelled_by: by)
+    transaction do
+      class_session.lock!
+      update!(status: false, cancelled_at: Time.current, cancelled_by: by)
+      class_session.close_if_empty!
+    end
   end
 
   private
@@ -65,6 +70,10 @@ class Reservation < ApplicationRecord
     unless class_space.class_session_id == class_session_id
       errors.add(:class_space, "no pertenece a esta clase")
     end
+  end
+
+  def class_session_open
+    errors.add(:class_session, "está cerrada") if class_session&.closed?
   end
 
   def class_space_available
@@ -105,28 +114,14 @@ class Reservation < ApplicationRecord
     class_space.update!(status: :available)
   end
 
-  # Corre después del commit para no mandar pushes si la transacción se revierte.
+  # Corre después del commit para no avisar si la transacción se revierte.
   def notify_waitlist
-    return if class_session.nil? || class_session.start_time <= Time.current
+    return if class_session.nil? || class_session.closed? || class_session.start_time <= Time.current
 
-    notifications = ClassWaitlistNotification
-                      .where(class_session_id: class_session_id, notified_at: nil)
-    notifications.find_each do |entry|
-      tokens = entry.user.devices.pluck(:expo_push_token).compact
-      next if tokens.empty?
-
-      Notifications::PushNotificationsService.new(
-        tokens: tokens,
-        title: "¡Un lugar se liberó!",
-        body: "Hay un lugar disponible en #{class_session.name}. ¡Reserva antes de que se acabe!"
-      ).call
-
-      entry.update!(notified_at: Time.current)
-    rescue StandardError => e
-      # La reserva ya se canceló: un fallo de Expo no debe devolverle error al
-      # usuario ni impedir que se avise al resto de la lista.
-      Rails.logger.error "Error notifying waitlist entry #{entry.id}: #{e.message}"
-    end
+    NotifyWaitlistJob.perform_async(class_session_id)
+  rescue StandardError => e
+    # La reserva ya se canceló: que falle la cola no debe devolverle error a la alumna.
+    Rails.logger.error "Error enqueuing waitlist for session #{class_session_id}: #{e.message}"
   end
 
   def mark_is_new_to_user

@@ -48,6 +48,12 @@ else
   )
 
   Sidekiq::Cron::Job.create(
+    name: "Check Push Receipts",
+    cron: "*/15 * * * *", # Ejecutar cada 15 minutos
+    class: "CheckPushReceiptsJob"
+  )
+
+  Sidekiq::Cron::Job.create(
     name: "Deactive Past Class Packages",
     cron: "0 2 * * *", # Ejecutar diariamente a las 2 AM
     class: "DeactivePastClassPackagesJob"

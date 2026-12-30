@@ -17,14 +17,11 @@ class Api::V1::DevicesController < ApplicationController
 
   # POST /devices
   def create
-    @device = @current_user.devices.new(device_params)
-
-    authorize @device
-    if @device.save
-      render json: @device, status: :created, serializer: Api::V1::DeviceSerializer
-    else
-      render json: @device.errors, status: :unprocessable_entity
-    end
+    authorize Device
+    @device = Device.register!(user: @current_user, token: device_params[:expo_push_token])
+    render json: @device, status: :created, serializer: Api::V1::DeviceSerializer
+  rescue ActiveRecord::RecordInvalid => e
+    render json: e.record.errors, status: :unprocessable_entity
   end
 
   # PATCH/PUT /devices/1

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_29_000001) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_29_000004) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -159,7 +159,10 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_29_000001) do
     t.integer "price"
     t.datetime "deleted_at"
     t.bigint "class_session_template_publication_id"
+    t.string "closed_reason"
+    t.bigint "closed_by_id"
     t.index ["class_session_template_publication_id"], name: "index_class_sessions_on_class_session_template_publication_id"
+    t.index ["closed_by_id"], name: "index_class_sessions_on_closed_by_id"
     t.index ["deleted_at"], name: "index_class_sessions_on_deleted_at"
     t.index ["instructor_id"], name: "index_class_sessions_on_instructor_id"
     t.index ["lounge_id"], name: "index_class_sessions_on_lounge_id"
@@ -272,6 +275,24 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_29_000001) do
     t.index ["lounge_design_id"], name: "index_lounges_on_lounge_design_id"
   end
 
+  create_table "notification_deliveries", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "event_key", null: false
+    t.string "channel", null: false
+    t.string "status", null: false
+    t.string "title"
+    t.text "body"
+    t.jsonb "tickets", default: [], null: false
+    t.text "error"
+    t.datetime "sent_at"
+    t.datetime "receipts_checked_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["event_key", "user_id", "channel"], name: "idx_notification_deliveries_once", unique: true
+    t.index ["sent_at"], name: "idx_notification_deliveries_pending_receipts", where: "(receipts_checked_at IS NULL)"
+    t.index ["user_id"], name: "index_notification_deliveries_on_user_id"
+  end
+
   create_table "refresh_token_users", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.string "jti"
@@ -301,6 +322,23 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_29_000001) do
     t.index ["class_space_id"], name: "index_reservations_on_class_space_id"
     t.index ["user_class_package_id"], name: "index_reservations_on_user_class_package_id"
     t.index ["user_id"], name: "index_reservations_on_user_id"
+  end
+
+  create_table "studio_settings", force: :cascade do |t|
+    t.integer "singleton_key", default: 0, null: false
+    t.string "phone", null: false
+    t.string "whatsapp"
+    t.string "email", null: false
+    t.string "address", null: false
+    t.string "city", null: false
+    t.text "maps_embed_url"
+    t.string "instagram_url"
+    t.jsonb "opening_hours", default: [], null: false
+    t.bigint "updated_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["singleton_key"], name: "index_studio_settings_on_singleton_key", unique: true
+    t.index ["updated_by_id"], name: "index_studio_settings_on_updated_by_id"
   end
 
   create_table "transactions", force: :cascade do |t|
@@ -366,6 +404,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_29_000001) do
   add_foreign_key "class_session_template_publications", "class_session_templates"
   add_foreign_key "class_sessions", "class_session_template_publications"
   add_foreign_key "class_sessions", "lounges"
+  add_foreign_key "class_sessions", "users", column: "closed_by_id"
   add_foreign_key "class_sessions", "users", column: "instructor_id"
   add_foreign_key "class_spaces", "class_sessions"
   add_foreign_key "class_waitlist_notifications", "class_sessions"
@@ -377,12 +416,14 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_29_000001) do
   add_foreign_key "idempotency_requests", "users"
   add_foreign_key "injuries", "users"
   add_foreign_key "lounges", "lounge_designs"
+  add_foreign_key "notification_deliveries", "users"
   add_foreign_key "refresh_token_users", "users"
   add_foreign_key "reservations", "class_sessions"
   add_foreign_key "reservations", "class_spaces"
   add_foreign_key "reservations", "user_class_packages"
   add_foreign_key "reservations", "users"
   add_foreign_key "reservations", "users", column: "cancelled_by_id"
+  add_foreign_key "studio_settings", "users", column: "updated_by_id"
   add_foreign_key "transactions", "users"
   add_foreign_key "user_class_packages", "class_packages"
   add_foreign_key "user_class_packages", "users"

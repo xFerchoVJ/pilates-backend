@@ -11,12 +11,13 @@ class ClassSessionPolicy < ApplicationPolicy
     user&.admin? || user&.instructor?
   end
 
+  # Cada instructora solo cambia o elimina las clases que ella da.
   def update?
-    user&.admin? || user&.instructor?
+    user&.admin? || (user&.instructor? && record.instructor_id == user.id)
   end
 
   def destroy?
-    user&.admin? || user&.instructor?
+    update?
   end
 
   def create_recurring?

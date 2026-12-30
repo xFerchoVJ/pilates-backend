@@ -32,6 +32,10 @@ module StudioHelpers
     ).call
   end
 
+  def phone_for(user, token: "token-#{user.id}")
+    user.devices.create!(expo_push_token: token)
+  end
+
   # Ejecuta los bloques en hilos con su propia conexión, para probar simultaneidad real.
   def run_together(*blocks)
     ready = Queue.new
@@ -54,11 +58,4 @@ end
 RSpec.configure do |config|
   config.include StudioHelpers
   config.include ActiveSupport::Testing::TimeHelpers
-
-  # Ninguna prueba debe mandar notificaciones ni correos reales.
-  config.before do
-    sent = double("envío a Expo", errors: [], receipt_ids: [])
-    allow_any_instance_of(Exponent::Push::Client).to receive(:send_messages).and_return(sent)
-    allow_any_instance_of(Exponent::Push::Client).to receive(:verify_deliveries).and_return(nil)
-  end
 end

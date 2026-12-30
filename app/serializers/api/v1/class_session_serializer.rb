@@ -1,5 +1,6 @@
 class Api::V1::ClassSessionSerializer < ActiveModel::Serializer
-  attributes :id, :name, :description, :start_time, :end_time, :spots_left, :users_for_class, :users_count_for_class, :price
+  attributes :id, :name, :description, :start_time, :end_time, :spots_left, :users_for_class, :users_count_for_class, :price,
+             :closed, :closed_at, :closed_reason
   has_one :instructor, serializer: Api::V1::UsersSerializer
   belongs_to :lounge, serializer: Api::V1::LoungesSerializer
   has_many :class_spaces
@@ -10,6 +11,14 @@ class Api::V1::ClassSessionSerializer < ActiveModel::Serializer
 
   def end_time
     object.end_time&.in_time_zone("America/Mexico_City")&.iso8601
+  end
+
+  def closed
+    object.closed?
+  end
+
+  def closed_at
+    object.deleted_at
   end
 
   def spots_left

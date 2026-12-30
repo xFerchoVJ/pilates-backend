@@ -57,7 +57,7 @@ class Api::V1::ClassSessionsController < ApplicationController
   # DELETE /class_sessions/1
   def destroy
     authorize @class_session
-    @class_session.soft_delete!
+    @class_session.soft_delete!(by: current_user)
   end
 
   def create_recurring

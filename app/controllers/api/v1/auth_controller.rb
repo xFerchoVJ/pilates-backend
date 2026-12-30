@@ -76,8 +76,14 @@ class Api::V1::AuthController < ApplicationController
 
     # Invalidar refresh_token si se proporciona
     if params[:refresh_token].present?
-      RefreshTokenUser.find_by(jti: params[:refresh_token])&.update!(revoked_at: Time.current)
+      refresh_token = RefreshTokenUser.find_by(jti: params[:refresh_token].to_s)
+      refresh_token&.update!(revoked_at: Time.current)
     end
+
+    # El teléfono deja de recibir avisos de esta cuenta. El refresh token identifica a la
+    # persona cuando el de acceso ya venció.
+    user = @current_user || refresh_token&.user
+    user.devices.where(id: params[:device_id]).destroy_all if user && params[:device_id].present?
 
     render json: { message: "Logout exitoso" }
   end
@@ -87,6 +93,7 @@ class Api::V1::AuthController < ApplicationController
 
     # Invalidar todos los refresh tokens del usuario
     RefreshTokenUser.where(user: @current_user).update_all(revoked_at: Time.current)
+    @current_user.devices.destroy_all
 
     # Blacklist el access_token actual
     header = request.headers["Authorization"]
